@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Calendar, Clock, Facebook, Link2, Music2, Phone } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { Navbar } from "@/sections/Navbar";
-import { Footer } from "@/sections/Footer";
+import { ArrowLeft, Calendar, Clock, Facebook, Link2, Music2, Phone } from "lucide-react";
+import { Link, useParams } from "react-router-dom";
+import { BlogCta, BlogFooter, BlogNavbar } from "@/sections/BlogChrome";
 import { useI18n } from "@/lib/i18n";
 import {
   blogImageUrl,
@@ -22,13 +21,13 @@ function Inline({ text }: { text: string }) {
   return (
     <>
       {boldSegments(text).map((s, i) =>
-        s.bold ? <strong key={i} className="font-semibold text-white">{s.text}</strong> : s.text
+        s.bold ? <strong key={i} className="font-semibold text-[#1C1B17]">{s.text}</strong> : s.text
       )}
     </>
   );
 }
 
-/** 分享按钮组 */
+/** 分享按钮组（浅色） */
 function ShareRow({ title }: { title: string }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(false);
@@ -55,11 +54,11 @@ function ShareRow({ title }: { title: string }) {
 
   return (
     <div className="flex items-center gap-3">
-      <span className="text-xs uppercase tracking-[0.25em] text-neutral-500">{t("Share")}</span>
+      <span className="text-xs uppercase tracking-[0.25em] text-[#8A857A]">{t("Share")}</span>
       {items.map((it) => {
         const Icon = it.icon;
         const cls =
-          "flex h-10 w-10 items-center justify-center rounded-full border border-white/10 text-neutral-400 transition hover:border-white hover:text-white";
+          "flex h-10 w-10 items-center justify-center rounded-full border border-black/12 text-[#8A857A] transition hover:border-[#1C1B17] hover:text-[#1C1B17]";
         return it.href ? (
           <a key={it.label} href={it.href} target="_blank" rel="noreferrer" aria-label={it.label} title={it.label} className={cls}>
             <Icon size={15} strokeWidth={1.5} />
@@ -74,11 +73,33 @@ function ShareRow({ title }: { title: string }) {
   );
 }
 
-/** 文章页：封面大图 + 标题元信息 + 正文（图片均匀穿插）+ 分享 + Start planning CTA */
+/** 正文插图（标记定位或自动穿插共用） */
+function Figure({ img, title, ratio = "aspect-[16/9]" }: { img: { id: number; alt: string }; title: string; ratio?: string }) {
+  return (
+    <motion.figure
+      initial={{ opacity: 0, y: 24 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-10%" }}
+      transition={{ duration: 0.8, ease }}
+      className="my-12"
+    >
+      <img
+        src={blogImageUrl(img.id)}
+        alt={img.alt || title}
+        loading="lazy"
+        className={`${ratio} w-full rounded-3xl object-cover shadow-[0_20px_50px_-30px_rgba(28,27,23,0.4)]`}
+      />
+      {img.alt && (
+        <figcaption className="mt-3 text-center text-xs text-[#A39E92]">{img.alt}</figcaption>
+      )}
+    </motion.figure>
+  );
+}
+
+/** 文章页（浅色主题）：封面大图 + 标题元信息 + 正文（图片穿插）+ 分享 + Start planning CTA */
 export default function BlogPostPage() {
   const { slug = "" } = useParams();
   const { t, lang } = useI18n();
-  const navigate = useNavigate();
   const [post, setPost] = useState<BlogPost | null>(null);
   const [notFound, setNotFound] = useState(false);
 
@@ -146,6 +167,7 @@ export default function BlogPostPage() {
     () => (post?.images ?? []).filter((_, i) => i > 0 && !referenced.has(i + 1)),
     [post, referenced]
   );
+
   const imageSlots = useMemo(() => {
     if (!bodyImages.length || !blocks.length) return new Map<number, number>();
     const map = new Map<number, number>(); // 段落索引 → 图片索引（在该段落后插入）
@@ -157,32 +179,27 @@ export default function BlogPostPage() {
     return map;
   }, [blocks, bodyImages]);
 
-  const goPlan = () => {
-    navigate("/");
-    setTimeout(() => document.querySelector("#purpose")?.scrollIntoView({ behavior: "smooth" }), 350);
-  };
-
   return (
-    <main className="min-h-screen bg-black font-sans text-white antialiased">
-      <Navbar />
+    <main className="min-h-screen bg-[#F4F1EA] font-sans text-[#1C1B17] antialiased">
+      <BlogNavbar />
 
       {notFound ? (
         <section className="mx-auto flex max-w-6xl flex-col items-center px-6 pt-56 pb-40 text-center">
           <p className="text-4xl font-semibold">404</p>
-          <p className="mt-3 text-neutral-500">{t("Story not found")}</p>
-          <Link to="/blog" className="mt-8 inline-flex items-center gap-2 text-sm text-white/70 transition hover:text-white">
+          <p className="mt-3 text-[#8A857A]">{t("Story not found")}</p>
+          <Link to="/blog" className="mt-8 inline-flex items-center gap-2 text-sm text-[#1C1B17]/70 transition hover:text-[#1C1B17]">
             <ArrowLeft size={14} /> {t("Back to blog")}
           </Link>
         </section>
       ) : !post ? (
         <section className="mx-auto max-w-3xl px-6 pt-44 pb-40">
-          <div className="h-96 animate-pulse rounded-3xl bg-white/5" />
+          <div className="h-96 animate-pulse rounded-3xl bg-black/5" />
         </section>
       ) : (
         <>
           {/* 封面 + 标题 */}
           <section className="mx-auto max-w-3xl px-6 pt-36 sm:pt-44">
-            <Link to="/blog" className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.25em] text-neutral-500 transition hover:text-white">
+            <Link to="/blog" className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.25em] text-[#8A857A] transition hover:text-[#1C1B17]">
               <ArrowLeft size={13} /> {t("Back to blog")}
             </Link>
             <motion.h1
@@ -198,7 +215,7 @@ export default function BlogPostPage() {
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.8, delay: 0.1, ease }}
-                className="mt-4 text-base leading-relaxed text-neutral-400 sm:text-lg"
+                className="mt-4 text-base leading-relaxed text-[#75705F] sm:text-lg"
               >
                 {post.excerpt}
               </motion.p>
@@ -207,16 +224,16 @@ export default function BlogPostPage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.8, delay: 0.2 }}
-              className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-white/10 pb-8"
+              className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-black/10 pb-8"
             >
               <span className="flex items-center gap-2.5">
-                <img src="/media/logo-mark.png" alt="" className="h-8 w-8 rounded-full border border-white/20 bg-black object-cover" />
+                <img src="/media/logo-mark.png" alt="" className="h-8 w-8 rounded-full border border-black/10 bg-white object-cover brightness-0" />
                 <span className="text-sm font-medium">{post.author || "Longview China"}</span>
               </span>
-              <span className="flex items-center gap-1.5 text-sm text-neutral-500">
+              <span className="flex items-center gap-1.5 text-sm text-[#8A857A]">
                 <Calendar size={13} /> {formatBlogDate(post.created_at, lang)}
               </span>
-              <span className="flex items-center gap-1.5 text-sm text-neutral-500">
+              <span className="flex items-center gap-1.5 text-sm text-[#8A857A]">
                 <Clock size={13} /> {minutes} {t("min read")}
               </span>
             </motion.div>
@@ -233,20 +250,20 @@ export default function BlogPostPage() {
               <img
                 src={blogImageUrl(post.images[0].id)}
                 alt={post.images[0].alt || post.title}
-                className="aspect-[16/9] w-full rounded-3xl object-cover"
+                className="aspect-[16/9] w-full rounded-3xl object-cover shadow-[0_30px_80px_-40px_rgba(28,27,23,0.45)]"
               />
               {post.images[0].alt && (
-                <figcaption className="mt-3 text-center text-xs text-neutral-600">{post.images[0].alt}</figcaption>
+                <figcaption className="mt-3 text-center text-xs text-[#A39E92]">{post.images[0].alt}</figcaption>
               )}
             </motion.figure>
           )}
 
-          {/* 正文（剩余图片均匀穿插） */}
-          <article className="mx-auto mt-16 max-w-3xl px-6 text-[17px] leading-8 text-neutral-300">
+          {/* 正文（图片按标记定位，未标记的自动穿插） */}
+          <article className="mx-auto mt-16 max-w-3xl px-6 text-[17px] leading-8 text-[#3A382F]">
             {blocks.map((b, i) => (
               <div key={i}>
                 {b.kind === "h2" && (
-                  <h2 className="mt-12 mb-5 text-2xl font-semibold tracking-tight text-white">
+                  <h2 className="mt-12 mb-5 text-2xl font-semibold tracking-tight text-[#1C1B17]">
                     <Inline text={b.text} />
                   </h2>
                 )}
@@ -256,7 +273,7 @@ export default function BlogPostPage() {
                   </p>
                 )}
                 {b.kind === "ul" && (
-                  <ul className="mb-7 list-disc space-y-2 pl-6 marker:text-neutral-600">
+                  <ul className="mb-7 list-disc space-y-2 pl-6 marker:text-[#A39E92]">
                     {b.items.map((it, j) => (
                       <li key={j}>
                         <Inline text={it} />
@@ -265,46 +282,10 @@ export default function BlogPostPage() {
                   </ul>
                 )}
                 {b.kind === "img" && post.images[b.index - 1] && (
-                  <motion.figure
-                    initial={{ opacity: 0, y: 24 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, margin: "-10%" }}
-                    transition={{ duration: 0.8, ease }}
-                    className="my-12"
-                  >
-                    <img
-                      src={blogImageUrl(post.images[b.index - 1].id)}
-                      alt={post.images[b.index - 1].alt || post.title}
-                      loading="lazy"
-                      className="aspect-[16/9] w-full rounded-3xl object-cover"
-                    />
-                    {post.images[b.index - 1].alt && (
-                      <figcaption className="mt-3 text-center text-xs text-neutral-600">
-                        {post.images[b.index - 1].alt}
-                      </figcaption>
-                    )}
-                  </motion.figure>
+                  <Figure img={post.images[b.index - 1]} title={post.title} />
                 )}
                 {imageSlots.has(i) && bodyImages[imageSlots.get(i)!] && (
-                  <motion.figure
-                    initial={{ opacity: 0, y: 24 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, margin: "-10%" }}
-                    transition={{ duration: 0.8, ease }}
-                    className="my-12"
-                  >
-                    <img
-                      src={blogImageUrl(bodyImages[imageSlots.get(i)!].id)}
-                      alt={bodyImages[imageSlots.get(i)!].alt || post.title}
-                      loading="lazy"
-                      className="aspect-[16/9] w-full rounded-3xl object-cover"
-                    />
-                    {bodyImages[imageSlots.get(i)!].alt && (
-                      <figcaption className="mt-3 text-center text-xs text-neutral-600">
-                        {bodyImages[imageSlots.get(i)!].alt}
-                      </figcaption>
-                    )}
-                  </motion.figure>
+                  <Figure img={bodyImages[imageSlots.get(i)!]} title={post.title} />
                 )}
               </div>
             ))}
@@ -313,21 +294,7 @@ export default function BlogPostPage() {
             {bodyImages.slice(imageSlots.size).length > 0 && (
               <div className="my-12 grid gap-6 sm:grid-cols-2">
                 {bodyImages.slice(imageSlots.size).map((img) => (
-                  <motion.figure
-                    key={img.id}
-                    initial={{ opacity: 0, y: 24 }}
-                    whileInView={{ opacity: 1, y: 0 }}
-                    viewport={{ once: true, margin: "-10%" }}
-                    transition={{ duration: 0.8, ease }}
-                  >
-                    <img
-                      src={blogImageUrl(img.id)}
-                      alt={img.alt || post.title}
-                      loading="lazy"
-                      className="aspect-[4/3] w-full rounded-3xl object-cover"
-                    />
-                    {img.alt && <figcaption className="mt-2 text-center text-xs text-neutral-600">{img.alt}</figcaption>}
-                  </motion.figure>
+                  <Figure key={img.id} img={img} title={post.title} ratio="aspect-[4/3]" />
                 ))}
               </div>
             )}
@@ -335,10 +302,10 @@ export default function BlogPostPage() {
 
           {/* 分享 + 更新时间 */}
           <section className="mx-auto max-w-3xl px-6">
-            <div className="flex flex-col gap-5 border-t border-white/10 pt-10 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-5 border-t border-black/10 pt-10 sm:flex-row sm:items-center sm:justify-between">
               <ShareRow title={post.title} />
               {post.updated_at > post.created_at + 60_000 && (
-                <p className="text-xs text-neutral-600">
+                <p className="text-xs text-[#A39E92]">
                   {t("Updated")} {formatBlogDate(post.updated_at, lang)}
                 </p>
               )}
@@ -347,34 +314,12 @@ export default function BlogPostPage() {
 
           {/* Start planning CTA */}
           <section className="mx-auto max-w-3xl px-6 pt-20 pb-32">
-            <motion.div
-              initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, margin: "-15%" }}
-              transition={{ duration: 0.8, ease }}
-              className="rounded-3xl border border-white/10 bg-white/5 px-8 py-12 text-center"
-            >
-              <p className="text-xs uppercase tracking-[0.3em] text-neutral-500">Longview China Travel</p>
-              <h2 className="mt-4 text-2xl font-semibold tracking-tight sm:text-3xl">
-                {t("Ready to write your own China story?")}
-              </h2>
-              <p className="mx-auto mt-3 max-w-md text-sm leading-relaxed text-neutral-400">
-                {t("We handle every detail — flights, hotels, cars, guides. You just show up.")}
-              </p>
-              <button
-                type="button"
-                onClick={goPlan}
-                className="group mt-8 inline-flex items-center gap-2 rounded-full bg-white px-8 py-3 text-sm font-semibold text-black transition hover:bg-white/85"
-              >
-                {t("Start planning")}
-                <ArrowRight size={15} className="transition group-hover:translate-x-0.5" />
-              </button>
-            </motion.div>
+            <BlogCta />
           </section>
         </>
       )}
 
-      <Footer />
+      <BlogFooter />
     </main>
   );
 }

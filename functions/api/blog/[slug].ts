@@ -167,7 +167,7 @@ export const onRequestPut: PagesFunction<Env, "slug"> = async (context) => {
       await env.DB.prepare(
         "INSERT INTO blog_images (post_id, data, alt, sort, created_at) VALUES (?, ?, ?, ?, ?)"
       )
-        .bind(post.id, img.bytes.buffer, img.alt, sort++, now)
+        .bind(post.id, img.bytes, img.alt, sort++, now)
         .run();
     }
 

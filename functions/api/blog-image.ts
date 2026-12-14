@@ -22,14 +22,27 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
     const row = await env.DB.prepare("SELECT data FROM blog_images WHERE id = ?")
       .bind(id)
-      .first<{ data: ArrayBuffer }>();
+      .first<{ data: ArrayBuffer | Uint8Array | null }>();
     if (!row || !row.data) return new Response("Not found", { status: 404 });
 
-    return new Response(row.data, {
+    // 兼容 D1 返回 ArrayBuffer 或 Uint8Array 两种形态
+    const bytes =
+      row.data instanceof Uint8Array
+        ? row.data
+        : row.data instanceof ArrayBuffer
+          ? new Uint8Array(row.data)
+          : new Uint8Array(0);
+    if (bytes.byteLength === 0) {
+      // 历史空数据（早期写入缺陷）→ 明确 404，浏览器直接隐藏破图
+      return new Response("Empty image", { status: 404 });
+    }
+
+    return new Response(bytes, {
       headers: {
         "Content-Type": "image/webp",
         "Cache-Control": "public, max-age=31536000, immutable",
         "X-Content-Type-Options": "nosniff",
+        "X-Image-Bytes": String(bytes.byteLength),
       },
     });
   } catch {

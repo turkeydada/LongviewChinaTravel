@@ -175,10 +175,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const postId = result.meta.last_row_id;
 
     for (let i = 0; i < images.length; i++) {
+      // 绑定 Uint8Array（ArrayBufferView）而不是 .buffer，避免 D1 对裸 ArrayBuffer 绑定出现异常
       await env.DB.prepare(
         "INSERT INTO blog_images (post_id, data, alt, sort, created_at) VALUES (?, ?, ?, ?, ?)"
       )
-        .bind(postId, images[i].bytes.buffer, images[i].alt, i, now)
+        .bind(postId, images[i].bytes, images[i].alt, i, now)
         .run();
     }
 
