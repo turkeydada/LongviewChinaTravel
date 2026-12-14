@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import {
   ArrowDown,
   ArrowLeft,
+  ArrowRight,
   ArrowUp,
   Bot,
   ChevronDown,
@@ -10,6 +11,7 @@ import {
   CloudDownload,
   Download,
   Lock,
+  Newspaper,
   Plus,
   Printer,
   Trash2,
@@ -25,7 +27,6 @@ import {
   type ConfigOverrides,
 } from "@/config/site";
 import { clearEvents, getEvents } from "@/lib/analytics";
-import BlogManager from "@/components/AdminBlog";
 import {
   Bar,
   BarChart,
@@ -514,6 +515,23 @@ export default function AdminPage() {
             <ArrowLeft size={14} /> Back to site
           </Link>
         </div>
+
+        {/* 博客管理独立页面入口 */}
+        <Link
+          to="/admin/blog"
+          className="group mt-8 flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-6 py-5 transition hover:border-white/30 hover:bg-white/10"
+        >
+          <div className="flex items-center gap-4">
+            <Newspaper size={22} strokeWidth={1.5} className="text-neutral-500 transition group-hover:text-white" />
+            <div>
+              <p className="text-sm font-semibold">博客管理</p>
+              <p className="mt-0.5 text-xs text-neutral-500">
+                发布、编辑、删除博客文章 · 图片自动压缩 · 保存在云端数据库
+              </p>
+            </div>
+          </div>
+          <ArrowRight size={16} className="text-neutral-500 transition group-hover:translate-x-0.5 group-hover:text-white" />
+        </Link>
 
         {/* 数据看板 */}
         <h2 className="mt-14 text-xs font-medium uppercase tracking-[0.3em] text-neutral-500">
@@ -1057,16 +1075,6 @@ export default function AdminPage() {
         <OptionManager />
         <LeisureOptionManager />
         <PasswordSection />
-
-        {/* 博客管理：发布 / 编辑 / 删除文章，图片自动压缩 */}
-        <h2 className="mt-14 text-xs font-medium uppercase tracking-[0.3em] text-neutral-500">
-          博客管理
-        </h2>
-        <p className="mt-2 text-sm text-neutral-500">
-          发布带图文章，访客可在网站 Blog 页面阅读。上传的图片会自动压缩为高清小体积格式。
-          文章保存在云端数据库，使用上方「云端询盘同步」面板的同一个密码。
-        </p>
-        <BlogManager />
 
         <details className="mt-10">
           <summary className="cursor-pointer text-xs font-medium uppercase tracking-[0.3em] text-neutral-500 hover:text-white">

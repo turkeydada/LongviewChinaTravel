@@ -89,11 +89,14 @@ export default function BlogManager() {
       if (res.ok && data?.success) {
         setPosts(data.posts ?? []);
       } else if (res.status === 401) {
-        setError("密码不正确或未填写。请先在上方「云端询盘同步」面板输入密码。");
+        setPosts([]);
+        setError("密码不正确或未填写。请先在主控制台（/admin）的「云端询盘同步」面板输入密码。");
       } else {
+        setPosts([]);
         setError(`读取失败（${res.status}）。请确认网络连接正常后再试。`);
       }
     } catch {
+      setPosts([]);
       setError("网络错误，无法连接数据库。");
     }
   };
@@ -187,7 +190,7 @@ export default function BlogManager() {
         setEditor(null);
         load();
       } else if (res.status === 401) {
-        setNotice("保存失败：密码不正确。请先在「云端询盘同步」面板输入正确密码。");
+        setNotice("保存失败：密码不正确。请先在主控制台（/admin）的「云端询盘同步」面板输入正确密码。");
       } else if (res.status === 409) {
         setNotice("保存失败：这个链接名已被其他文章使用，请换一个。");
       } else {
@@ -271,7 +274,8 @@ export default function BlogManager() {
           </div>
           <div>
             <label className="mb-1 block text-xs text-neutral-500">
-              正文（必填）。格式：空行分段；「## 」开头为小标题；「- 」开头为列表；「**文字**」为加粗
+              正文（必填）。格式：空行分段；「## 」开头为小标题；「- 」开头为列表；「**文字**」为加粗；
+              单独一行写「[图片2]」可把第 2 张图片插到两段文字之间
             </label>
             <textarea
               className={`${inputCls} h-64 resize-y font-mono text-[13px] leading-relaxed`}

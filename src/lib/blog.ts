@@ -76,7 +76,10 @@ export function formatBlogDate(ts: number, lang: string): string {
 export type ContentBlock =
   | { kind: "p"; text: string }
   | { kind: "h2"; text: string }
-  | { kind: "ul"; items: string[] };
+  | { kind: "ul"; items: string[] }
+  | { kind: "img"; index: number }; // 正文插图标记：单独一行 [图片2] / [image:2]，index 为 1 起始
+
+const IMG_MARK = /^\[(?:图|图片|image|img)\s*:?\s*(\d{1,2})\s*\]$/i;
 
 export function parseContent(content: string): ContentBlock[] {
   const blocks: ContentBlock[] = [];
@@ -84,7 +87,10 @@ export function parseContent(content: string): ContentBlock[] {
   for (const para of paras) {
     const lines = para.split("\n").map((l) => l.trim()).filter(Boolean);
     if (!lines.length) continue;
-    if (lines.every((l) => l.startsWith("- "))) {
+    const mark = lines.length === 1 ? IMG_MARK.exec(lines[0]) : null;
+    if (mark) {
+      blocks.push({ kind: "img", index: Number(mark[1]) });
+    } else if (lines.every((l) => l.startsWith("- "))) {
       blocks.push({ kind: "ul", items: lines.map((l) => l.slice(2)) });
     } else if (lines[0].startsWith("## ")) {
       blocks.push({ kind: "h2", text: lines[0].slice(3) });

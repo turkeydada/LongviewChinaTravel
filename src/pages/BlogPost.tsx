@@ -131,8 +131,21 @@ export default function BlogPostPage() {
   const blocks = useMemo(() => (post ? parseContent(post.content) : []), [post]);
   const minutes = useMemo(() => (post ? readingMinutes(post.content) : 0), [post]);
 
-  /** 把图片均匀插进正文段落之间（第 1 张已在 hero，剩下几张按段落间隔分布） */
-  const bodyImages = useMemo(() => post?.images.slice(1) ?? [], [post]);
+  /** 正文里被 [图片N] 标记引用的图片序号（1 起始） */
+  const referenced = useMemo(() => {
+    const s = new Set<number>();
+    blocks.forEach((b) => b.kind === "img" && s.add(b.index));
+    return s;
+  }, [blocks]);
+
+  /** 封面：第 1 张图。若作者在正文里用 [图片1] 手动放置了首图，则不再重复显示封面 */
+  const showHero = !!post && post.images.length > 0 && !referenced.has(1);
+
+  /** 未被标记引用的图片（不含封面）→ 按段落间隔自动穿插 */
+  const bodyImages = useMemo(
+    () => (post?.images ?? []).filter((_, i) => i > 0 && !referenced.has(i + 1)),
+    [post, referenced]
+  );
   const imageSlots = useMemo(() => {
     if (!bodyImages.length || !blocks.length) return new Map<number, number>();
     const map = new Map<number, number>(); // 段落索引 → 图片索引（在该段落后插入）
@@ -209,8 +222,8 @@ export default function BlogPostPage() {
             </motion.div>
           </section>
 
-          {/* 首图 */}
-          {post.images.length > 0 && (
+          {/* 首图（若正文已用 [图片1] 标记放置则不重复显示） */}
+          {showHero && (
             <motion.figure
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
@@ -250,6 +263,27 @@ export default function BlogPostPage() {
                       </li>
                     ))}
                   </ul>
+                )}
+                {b.kind === "img" && post.images[b.index - 1] && (
+                  <motion.figure
+                    initial={{ opacity: 0, y: 24 }}
+                    whileInView={{ opacity: 1, y: 0 }}
+                    viewport={{ once: true, margin: "-10%" }}
+                    transition={{ duration: 0.8, ease }}
+                    className="my-12"
+                  >
+                    <img
+                      src={blogImageUrl(post.images[b.index - 1].id)}
+                      alt={post.images[b.index - 1].alt || post.title}
+                      loading="lazy"
+                      className="aspect-[16/9] w-full rounded-3xl object-cover"
+                    />
+                    {post.images[b.index - 1].alt && (
+                      <figcaption className="mt-3 text-center text-xs text-neutral-600">
+                        {post.images[b.index - 1].alt}
+                      </figcaption>
+                    )}
+                  </motion.figure>
                 )}
                 {imageSlots.has(i) && bodyImages[imageSlots.get(i)!] && (
                   <motion.figure

@@ -7,6 +7,7 @@ import { AboutPage, CookiesPage, FaqPage, PrivacyPage, RefundPage, TermsPage } f
 
 // 后台单独打包：主站访客不会下载后台代码
 const AdminPage = lazy(() => import("@/pages/AdminPage"));
+const AdminBlogPage = lazy(() => import("@/pages/AdminBlogPage"));
 const BlogList = lazy(() => import("@/pages/BlogList"));
 const BlogPostPage = lazy(() => import("@/pages/BlogPost"));
 
@@ -65,6 +66,14 @@ export default function App() {
         element={
           <Suspense fallback={null}>
             <AdminPage />
+          </Suspense>
+        }
+      />
+      <Route
+        path="/admin/blog"
+        element={
+          <Suspense fallback={null}>
+            <AdminBlogPage />
           </Suspense>
         }
       />
