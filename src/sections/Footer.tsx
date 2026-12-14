@@ -32,11 +32,12 @@ export function Footer() {
     }
   };
 
-  const quickLinks = [
+  const quickLinks: { label: string; href?: string; onClick?: (e: React.MouseEvent) => void; to?: string }[] = [
     { label: t("Overview"), href: "/#intro", onClick: goHomeThen("#intro") },
     { label: t("Contact us"), href: "/#contact", onClick: goHomeThen("#contact") },
-    { label: t("Leisure travel"), href: "/#/leisure" },
-    { label: t("Business travel"), href: "/#/business" },
+    { label: t("Leisure travel"), to: "/leisure" },
+    { label: t("Business travel"), to: "/business" },
+    { label: t("Blog"), to: "/blog" },
     { label: t("Plan a trip"), href: "/#purpose", onClick: goHomeThen("#purpose") },
   ];
 
@@ -91,7 +92,11 @@ export function Footer() {
             <p className="text-xs uppercase tracking-[0.3em] text-neutral-500">{t("Explore")}</p>
             <div className="mt-5 flex flex-col gap-3">
               {quickLinks.map((l) =>
-                l.onClick ? (
+                l.to ? (
+                  <Link key={l.label} to={l.to} className={linkCls}>
+                    {l.label}
+                  </Link>
+                ) : l.onClick ? (
                   <a key={l.label} href={l.href} onClick={l.onClick} className={linkCls}>
                     {l.label}
                   </a>

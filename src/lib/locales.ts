@@ -199,6 +199,39 @@ export const translations: Record<string, Triple> = {
   /* ---------- 子页面公共 ---------- */
   "Start planning": { zh: "开始规划", it: "Inizia a pianificare", es: "Empezar a planificar" },
   "Back to home": { zh: "返回首页", it: "Torna alla home", es: "Volver al inicio" },
+
+  /* ---------- 博客 ---------- */
+  "Blog": { zh: "博客", it: "Blog", es: "Blog" },
+  "Stories from the road": { zh: "旅途故事", it: "Storie dalla strada", es: "Historias del camino" },
+  "Travel stories, insider tips and practical guides for your China journey.": {
+    zh: "关于中国之旅的旅行故事、私藏攻略与实用指南。",
+    it: "Storie di viaggio, consigli utili e guide pratiche per il tuo viaggio in Cina.",
+    es: "Historias de viaje, consejos útiles y guías prácticas para tu viaje a China.",
+  },
+  "Read more": { zh: "阅读全文", it: "Leggi di più", es: "Leer más" },
+  "No stories yet": { zh: "暂无文章", it: "Ancora nessuna storia", es: "Aún no hay historias" },
+  "Travel stories are coming soon.": {
+    zh: "旅行故事即将上线，敬请期待。",
+    it: "Le storie di viaggio arriveranno presto.",
+    es: "Las historias de viaje llegarán pronto.",
+  },
+  "Story not found": { zh: "文章不存在", it: "Storia non trovata", es: "Historia no encontrada" },
+  "Back to blog": { zh: "返回博客", it: "Torna al blog", es: "Volver al blog" },
+  "min read": { zh: "分钟阅读", it: "min di lettura", es: "min de lectura" },
+  "Share": { zh: "分享", it: "Condividi", es: "Compartir" },
+  "Copy link": { zh: "复制链接", it: "Copia link", es: "Copiar enlace" },
+  "Link copied": { zh: "已复制链接", it: "Link copiato", es: "Enlace copiado" },
+  "Updated": { zh: "更新于", it: "Aggiornato", es: "Actualizado" },
+  "Ready to write your own China story?": {
+    zh: "准备好书写你自己的中国故事了吗？",
+    it: "Pronto a scrivere la tua storia in Cina?",
+    es: "¿Listo para escribir tu propia historia en China?",
+  },
+  "We handle every detail — flights, hotels, cars, guides. You just show up.": {
+    zh: "机票、酒店、用车、向导——我们打理好每个细节，你只管出发。",
+    it: "Ci occupiamo di ogni dettaglio — voli, hotel, auto, guide. Tu devi solo partire.",
+    es: "Nos ocupamos de cada detalle: vuelos, hoteles, coches y guías. Tú solo preséntate.",
+  },
   "Business Travel · 商业差旅": {
     zh: "商务差旅 · 商业差旅",
     it: "BUSINESS TRAVEL · VIAGGI DI LAVORO",

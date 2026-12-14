@@ -25,6 +25,7 @@ import {
   type ConfigOverrides,
 } from "@/config/site";
 import { clearEvents, getEvents } from "@/lib/analytics";
+import BlogManager from "@/components/AdminBlog";
 import {
   Bar,
   BarChart,
@@ -1056,6 +1057,16 @@ export default function AdminPage() {
         <OptionManager />
         <LeisureOptionManager />
         <PasswordSection />
+
+        {/* 博客管理：发布 / 编辑 / 删除文章，图片自动压缩 */}
+        <h2 className="mt-14 text-xs font-medium uppercase tracking-[0.3em] text-neutral-500">
+          博客管理
+        </h2>
+        <p className="mt-2 text-sm text-neutral-500">
+          发布带图文章，访客可在网站 Blog 页面阅读。上传的图片会自动压缩为高清小体积格式。
+          文章保存在云端数据库，使用上方「云端询盘同步」面板的同一个密码。
+        </p>
+        <BlogManager />
 
         <details className="mt-10">
           <summary className="cursor-pointer text-xs font-medium uppercase tracking-[0.3em] text-neutral-500 hover:text-white">

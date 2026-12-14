@@ -59,6 +59,7 @@ export function Navbar() {
   const journeyLinks = [
     { label: t("Leisure travel"), to: "/leisure" },
     { label: t("Business travel"), to: "/business" },
+    { label: t("Blog"), to: "/blog" },
   ];
 
   const scrollTo = (hash: string, delay = 0) => {
