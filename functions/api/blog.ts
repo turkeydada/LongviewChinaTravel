@@ -59,7 +59,7 @@ async function migrate(DB: D1Database) {
     `CREATE TABLE IF NOT EXISTS blog_images (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       post_id INTEGER NOT NULL,
-      data BLOB NOT NULL,
+      data TEXT NOT NULL,
       alt TEXT,
       sort INTEGER DEFAULT 0,
       created_at INTEGER
@@ -91,6 +91,11 @@ function b64ToBytes(b64: string): Uint8Array | null {
   } catch {
     return null;
   }
+}
+
+/** 校验 base64 WebP；合法则原样返回 base64 字符串（图片以 TEXT 形式存库，规避 D1 BLOB 读写异常） */
+function validWebpB64(b64: string): string | null {
+  return b64ToBytes(b64) ? b64 : null;
 }
 
 /** slug 冲突自动加后缀：travel-guide → travel-guide-2 */
@@ -151,11 +156,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   if (!title || !content) return json({ success: false, msg: "Missing title or content" }, 400);
 
   const rawImages = Array.isArray(data.images) ? (data.images as ImageInput[]).slice(0, 5) : [];
-  const images: { bytes: Uint8Array; alt: string }[] = [];
+  const images: { b64: string; alt: string }[] = [];
   for (const img of rawImages) {
-    const bytes = b64ToBytes(String(img?.data ?? ""));
-    if (!bytes) return json({ success: false, msg: "Invalid image data" }, 400);
-    images.push({ bytes, alt: clean(img?.alt, 200) });
+    const b64 = validWebpB64(String(img?.data ?? ""));
+    if (!b64) return json({ success: false, msg: "Invalid image data" }, 400);
+    images.push({ b64, alt: clean(img?.alt, 200) });
   }
 
   try {
@@ -175,11 +180,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     const postId = result.meta.last_row_id;
 
     for (let i = 0; i < images.length; i++) {
-      // 绑定 Uint8Array（ArrayBufferView）而不是 .buffer，避免 D1 对裸 ArrayBuffer 绑定出现异常
+      // 图片以 base64 TEXT 存储（D1 BLOB 读写存在空数据异常，TEXT 最稳）
       await env.DB.prepare(
         "INSERT INTO blog_images (post_id, data, alt, sort, created_at) VALUES (?, ?, ?, ?, ?)"
       )
-        .bind(postId, images[i].bytes, images[i].alt, i, now)
+        .bind(postId, images[i].b64, images[i].alt, i, now)
         .run();
     }
 

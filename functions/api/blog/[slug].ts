@@ -43,7 +43,8 @@ function isAdmin(request: Request, env: Env): boolean {
   return !!env.ADMIN_TOKEN && token === env.ADMIN_TOKEN;
 }
 
-function b64ToBytes(b64: string): Uint8Array | null {
+/** 校验 base64 WebP；合法则原样返回 base64 字符串（图片以 TEXT 形式存库，规避 D1 BLOB 读写异常） */
+function validWebpB64(b64: string): string | null {
   try {
     const bin = atob(b64);
     if (bin.length < 20 || bin.length > 600 * 1024) return null;
@@ -51,7 +52,7 @@ function b64ToBytes(b64: string): Uint8Array | null {
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
     const head = new TextDecoder().decode(bytes.slice(0, 12));
     if (!head.startsWith("RIFF") || !head.includes("WEBP")) return null;
-    return bytes;
+    return b64;
   } catch {
     return null;
   }
@@ -115,11 +116,11 @@ export const onRequestPut: PagesFunction<Env, "slug"> = async (context) => {
     ? (data.keepIds as unknown[]).map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5)
     : [];
   const rawImages = Array.isArray(data.images) ? (data.images as ImageInput[]).slice(0, 5) : [];
-  const images: { bytes: Uint8Array; alt: string }[] = [];
+  const images: { b64: string; alt: string }[] = [];
   for (const img of rawImages) {
-    const bytes = b64ToBytes(String(img?.data ?? ""));
-    if (!bytes) return json({ success: false, msg: "Invalid image data" }, 400);
-    images.push({ bytes, alt: clean(img?.alt, 200) });
+    const b64 = validWebpB64(String(img?.data ?? ""));
+    if (!b64) return json({ success: false, msg: "Invalid image data" }, 400);
+    images.push({ b64, alt: clean(img?.alt, 200) });
   }
   if (keepIds.length + images.length > 5) {
     return json({ success: false, msg: "Too many images (max 5)" }, 400);
@@ -167,7 +168,7 @@ export const onRequestPut: PagesFunction<Env, "slug"> = async (context) => {
       await env.DB.prepare(
         "INSERT INTO blog_images (post_id, data, alt, sort, created_at) VALUES (?, ?, ?, ?, ?)"
       )
-        .bind(post.id, img.bytes, img.alt, sort++, now)
+        .bind(post.id, img.b64, img.alt, sort++, now)
         .run();
     }
 
