@@ -155,7 +155,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const published = data.published === false || data.published === 0 ? 0 : 1;
   if (!title || !content) return json({ success: false, msg: "Missing title or content" }, 400);
 
-  const rawImages = Array.isArray(data.images) ? (data.images as ImageInput[]).slice(0, 5) : [];
+  const rawImages = Array.isArray(data.images) ? (data.images as ImageInput[]).slice(0, 15) : [];
   const images: { b64: string; alt: string }[] = [];
   for (const img of rawImages) {
     const b64 = validWebpB64(String(img?.data ?? ""));

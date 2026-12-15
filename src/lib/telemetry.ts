@@ -250,6 +250,41 @@ function trackScroll() {
 
 /* ---------- 自动采集启动 ---------- */
 
+/**
+ * 博客阅读统计：进入文章页记录一次 view，离开页面时上报有效停留时长。
+ * 返回清理函数（组件卸载时移除监听）。采集失败静默，绝不影响阅读。
+ */
+export function trackBlogRead(slug: string): () => void {
+  const start = Date.now();
+  const post = (body: Record<string, unknown>, keepalive = false) => {
+    try {
+      fetch("/api/blog-read", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        keepalive,
+      }).catch(() => {});
+    } catch {
+      /* ignore */
+    }
+  };
+
+  post({ slug, kind: "view", referrer: document.referrer, sid: sessionId() });
+
+  let sent = false;
+  const sendDwell = () => {
+    if (sent) return;
+    sent = true;
+    const ms = Date.now() - start;
+    if (ms >= 1500) post({ slug, kind: "dwell", dwellMs: ms, sid: sessionId() }, true);
+  };
+  window.addEventListener("pagehide", sendDwell);
+  return () => {
+    sendDwell();
+    window.removeEventListener("pagehide", sendDwell);
+  };
+}
+
 let started = false;
 
 export function startTelemetry() {

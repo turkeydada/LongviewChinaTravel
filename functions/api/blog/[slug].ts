@@ -113,17 +113,17 @@ export const onRequestPut: PagesFunction<Env, "slug"> = async (context) => {
   if (!title || !content) return json({ success: false, msg: "Missing title or content" }, 400);
 
   const keepIds = Array.isArray(data.keepIds)
-    ? (data.keepIds as unknown[]).map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0).slice(0, 5)
+    ? (data.keepIds as unknown[]).map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0).slice(0, 15)
     : [];
-  const rawImages = Array.isArray(data.images) ? (data.images as ImageInput[]).slice(0, 5) : [];
+  const rawImages = Array.isArray(data.images) ? (data.images as ImageInput[]).slice(0, 15) : [];
   const images: { b64: string; alt: string }[] = [];
   for (const img of rawImages) {
     const b64 = validWebpB64(String(img?.data ?? ""));
     if (!b64) return json({ success: false, msg: "Invalid image data" }, 400);
     images.push({ b64, alt: clean(img?.alt, 200) });
   }
-  if (keepIds.length + images.length > 5) {
-    return json({ success: false, msg: "Too many images (max 5)" }, 400);
+  if (keepIds.length + images.length > 15) {
+    return json({ success: false, msg: "Too many images (max 15)" }, 400);
   }
 
   try {

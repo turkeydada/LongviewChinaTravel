@@ -16,7 +16,7 @@ import {
 } from "@/lib/blog";
 
 const TOKEN_KEY = "longview-admin-token";
-const MAX_IMAGES = 5;
+const MAX_IMAGES = 15;
 
 function getToken(): string {
   return localStorage.getItem(TOKEN_KEY) ?? "";
@@ -74,8 +74,34 @@ const emptyEditor: EditorState = {
   added: [],
 };
 
+type PostStats = {
+  views: number;
+  readers: number;
+  avgDwellMs: number;
+  channels: { channel: string; n: number }[];
+};
+
+type ReaderRow = {
+  ts: number;
+  ip: string;
+  country: string;
+  city: string;
+  channel: string;
+  dwell_ms: number | null;
+};
+
+function fmtDwell(ms: number): string {
+  if (!ms) return "—";
+  const s = Math.round(ms / 1000);
+  if (s < 60) return `${s} 秒`;
+  return `${Math.floor(s / 60)} 分 ${s % 60} 秒`;
+}
+
 export default function BlogManager() {
   const [posts, setPosts] = useState<BlogListItem[] | null>(null);
+  const [stats, setStats] = useState<Record<string, PostStats>>({});
+  const [readers, setReaders] = useState<Record<string, ReaderRow[]>>({});
+  const [expanded, setExpanded] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [saving, setSaving] = useState(false);
@@ -91,13 +117,45 @@ export default function BlogManager() {
       } else if (res.status === 401) {
         setPosts([]);
         setError("密码不正确或未填写。请先在主控制台（/admin）的「云端询盘同步」面板输入密码。");
+        return;
       } else {
         setPosts([]);
         setError(`读取失败（${res.status}）。请确认网络连接正常后再试。`);
+        return;
       }
     } catch {
       setPosts([]);
       setError("网络错误，无法连接数据库。");
+      return;
+    }
+    // 阅读统计（失败不影响文章列表）
+    try {
+      const res = await fetch("/api/blog-read", { headers: { "X-Admin-Token": getToken() } });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) setStats(data.stats ?? {});
+    } catch {
+      /* 统计加载失败静默 */
+    }
+  };
+
+  /** 展开/收起某篇文章的读者明细 */
+  const toggleStats = async (slug: string) => {
+    if (expanded === slug) {
+      setExpanded(null);
+      return;
+    }
+    setExpanded(slug);
+    if (readers[slug]) return;
+    try {
+      const res = await fetch(`/api/blog-read?slug=${encodeURIComponent(slug)}`, {
+        headers: { "X-Admin-Token": getToken() },
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        setReaders((m) => ({ ...m, [slug]: Array.isArray(data.readers) ? data.readers : [] }));
+      }
+    } catch {
+      /* 明细加载失败静默 */
     }
   };
 
@@ -377,52 +435,117 @@ export default function BlogManager() {
             还没有文章。点击右上角「新建文章」发布第一篇博客吧。
           </p>
         ) : (
-          posts.map((p) => (
-            <div key={p.id} className="flex items-center gap-4 py-3">
-              {p.cover ? (
-                <img
-                  src={blogImageUrl(p.cover)}
-                  alt=""
-                  className="h-12 w-16 shrink-0 rounded-lg object-cover"
-                />
-              ) : (
-                <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg bg-white/5 text-[10px] text-neutral-600">
-                  无图
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">{p.title}</p>
-                <p className="mt-0.5 flex items-center gap-2 text-xs text-neutral-500">
-                  <span>{new Date(p.created_at).toLocaleDateString("zh-CN")}</span>
-                  <span>·</span>
-                  <span>{p.author || "Longview China"}</span>
-                  {p.published === 1 ? (
-                    <span className="inline-flex items-center gap-1 text-emerald-400">
-                      <Eye size={11} /> 已发布
-                    </span>
+          posts.map((p) => {
+            const st = stats[p.slug];
+            return (
+              <div key={p.id} className="py-3">
+                <div className="flex items-center gap-4">
+                  {p.cover ? (
+                    <img
+                      src={blogImageUrl(p.cover)}
+                      alt=""
+                      className="h-12 w-16 shrink-0 rounded-lg object-cover"
+                    />
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-neutral-500">
-                      <EyeOff size={11} /> 草稿
-                    </span>
+                    <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg bg-white/5 text-[10px] text-neutral-600">
+                      无图
+                    </div>
                   )}
-                </p>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{p.title}</p>
+                    <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500">
+                      <span>{new Date(p.created_at).toLocaleDateString("zh-CN")}</span>
+                      <span>·</span>
+                      <span>{p.author || "Longview China"}</span>
+                      {p.published === 1 ? (
+                        <span className="inline-flex items-center gap-1 text-emerald-400">
+                          <Eye size={11} /> 已发布
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-neutral-500">
+                          <EyeOff size={11} /> 草稿
+                        </span>
+                      )}
+                    </p>
+                    {/* 阅读数据 */}
+                    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-400">
+                      <span>阅读 {st?.views ?? 0}</span>
+                      <span>·</span>
+                      <span>读者 {st?.readers ?? 0}</span>
+                      <span>·</span>
+                      <span>平均停留 {fmtDwell(st?.avgDwellMs ?? 0)}</span>
+                      {st && st.channels.length > 0 && (
+                        <>
+                          <span>·</span>
+                          <span className="text-neutral-500">
+                            来源 {st.channels.slice(0, 3).map((c) => `${c.channel} ${c.n}`).join(" / ")}
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button type="button" onClick={() => toggleStats(p.slug)} className={btnCls}>
+                      {expanded === p.slug ? "收起" : "数据"}
+                    </button>
+                    <button type="button" onClick={() => openEdit(p.slug)} className={btnCls}>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Pencil size={12} /> 编辑
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => remove(p.slug, p.title)}
+                      className={`${btnCls} hover:border-red-400 hover:text-red-300`}
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* 读者明细 */}
+                {expanded === p.slug && (
+                  <div className="mt-3 overflow-x-auto rounded-xl border border-white/10 bg-black/40 p-4">
+                    <p className="text-xs font-medium text-neutral-400">最近 50 位读者</p>
+                    {!readers[p.slug] ? (
+                      <p className="mt-2 flex items-center gap-2 text-xs text-neutral-500">
+                        <Loader2 size={12} className="animate-spin" /> 加载中…
+                      </p>
+                    ) : readers[p.slug].length === 0 ? (
+                      <p className="mt-2 text-xs text-neutral-600">还没有阅读记录</p>
+                    ) : (
+                      <table className="mt-2 w-full text-left text-xs">
+                        <thead>
+                          <tr className="text-neutral-500">
+                            <th className="py-1 pr-3 font-normal">时间</th>
+                            <th className="py-1 pr-3 font-normal">IP</th>
+                            <th className="py-1 pr-3 font-normal">地区</th>
+                            <th className="py-1 pr-3 font-normal">来源渠道</th>
+                            <th className="py-1 font-normal">停留时长</th>
+                          </tr>
+                        </thead>
+                        <tbody className="text-neutral-300">
+                          {readers[p.slug].map((r, i) => (
+                            <tr key={i} className="border-t border-white/5">
+                              <td className="py-1.5 pr-3 whitespace-nowrap">
+                                {new Date(r.ts).toLocaleString("zh-CN", { hour12: false })}
+                              </td>
+                              <td className="py-1.5 pr-3 font-mono">{r.ip || "—"}</td>
+                              <td className="py-1.5 pr-3">
+                                {[r.country, r.city].filter(Boolean).join(" · ") || "—"}
+                              </td>
+                              <td className="py-1.5 pr-3">{r.channel || "direct"}</td>
+                              <td className="py-1.5">{fmtDwell(r.dwell_ms ?? 0)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                )}
               </div>
-              <div className="flex shrink-0 items-center gap-2">
-                <button type="button" onClick={() => openEdit(p.slug)} className={btnCls}>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Pencil size={12} /> 编辑
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => remove(p.slug, p.title)}
-                  className={`${btnCls} hover:border-red-400 hover:text-red-300`}
-                >
-                  <Trash2 size={12} />
-                </button>
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </div>

@@ -4,6 +4,7 @@ import { ArrowLeft, Calendar, Clock, Facebook, Link2, Music2, Phone } from "luci
 import { Link, useParams } from "react-router-dom";
 import { BlogCta, BlogFooter, BlogNavbar } from "@/sections/BlogChrome";
 import { useI18n } from "@/lib/i18n";
+import { trackBlogRead } from "@/lib/telemetry";
 import {
   blogImageUrl,
   boldSegments,
@@ -149,9 +150,14 @@ export default function BlogPostPage() {
     };
   }, [post]);
 
+  // 阅读统计：进入记一次阅读，离开页面时上报停留时长
+  useEffect(() => {
+    if (!post) return;
+    return trackBlogRead(post.slug);
+  }, [post]);
+
   const blocks = useMemo(() => (post ? parseContent(post.content) : []), [post]);
   const minutes = useMemo(() => (post ? readingMinutes(post.content) : 0), [post]);
-
   /** 正文里被 [图片N] 标记引用的图片序号（1 起始） */
   const referenced = useMemo(() => {
     const s = new Set<number>();
@@ -227,7 +233,7 @@ export default function BlogPostPage() {
               className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-black/10 pb-8"
             >
               <span className="flex items-center gap-2.5">
-                <img src="/media/logo-mark.png" alt="" className="h-8 w-8 rounded-full border border-black/10 bg-white object-cover brightness-0" />
+                <img src="/media/author-avatar.png" alt="" className="h-8 w-8 rounded-full border border-black/10 bg-white object-cover" />
                 <span className="text-sm font-medium">{post.author || "Longview China"}</span>
               </span>
               <span className="flex items-center gap-1.5 text-sm text-[#8A857A]">
