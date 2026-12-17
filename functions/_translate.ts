@@ -51,15 +51,23 @@ function chunk(text: string): string[] {
   return out;
 }
 
-/** 单块翻译（谷歌免费接口）；失败抛错，由调用方决定跳过 */
+/** 单块翻译（谷歌免费接口）；失败抛错（带响应摘要便于排障），由调用方决定跳过 */
 async function gtxChunk(text: string, sl: string, tl: string): Promise<string> {
   const url =
     "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t" +
     `&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
-  const res = await fetch(url, {
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; LongviewBot/1.0)" },
-  });
-  if (!res.ok) throw new Error(`translate ${res.status}`);
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      headers: { "User-Agent": "Mozilla/5.0 (compatible; LongviewBot/1.0)" },
+    });
+  } catch (e) {
+    throw new Error(`fetch: ${(e as Error).message}`);
+  }
+  if (!res.ok) {
+    const body = (await res.text().catch(() => "")).slice(0, 80);
+    throw new Error(`http ${res.status}: ${body}`);
+  }
   const data = (await res.json()) as unknown[];
   const segs = data?.[0] as [string, string][] | undefined;
   if (!Array.isArray(segs)) throw new Error("bad translate payload");
@@ -79,6 +87,7 @@ export async function gtx(text: string, sl: string, tl: string): Promise<string>
 export interface TranslateResult {
   lang: string;
   ok: boolean;
+  err?: string;
 }
 
 /**
@@ -120,8 +129,8 @@ export async function translatePost(
         .bind(postId, tl, tTitle, tExcerpt, tContent, Date.now())
         .run();
       results.push({ lang: tl, ok: true });
-    } catch {
-      results.push({ lang: tl, ok: false });
+    } catch (e) {
+      results.push({ lang: tl, ok: false, err: (e as Error).message });
     }
   }
   return results;
