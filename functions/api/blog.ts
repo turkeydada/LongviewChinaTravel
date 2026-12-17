@@ -1,14 +1,16 @@
 /// <reference types="@cloudflare/workers-types" />
 
 /**
- * /api/blog — 博客列表与发布
+ * /api/blog — 博客列表 / 搜索 / 发布
  * ---------------------------------------------------------------
- * GET           公开：已发布的文章列表（不含正文与图片数据，轻量）
+ * GET           公开：已发布文章列表（轻量，不含正文与图片数据）
+ *               ?category=xxx   按板块过滤
+ *               ?q=关键词       搜索标题 + 正文；标题命中排前，正文命中带摘要片段
  *               带 X-Admin-Token 时返回全部（含未发布）
- * POST          管理：发布新文章（最多 5 张图片，WebP base64）
+ * POST          管理：发布新文章（分类必选；最多 15 张图片，WebP base64）
  *
- * 数据表自动创建（CREATE IF NOT EXISTS），无需手动建库。
- * 图片存 D1 BLOB，经 /api/blog-image?id=N 提供。
+ * 数据表自动创建（CREATE IF NOT EXISTS + ALTER 补列），无需手动建库。
+ * 图片以 base64 TEXT 存库，经 /api/blog-image?id=N 提供。
  */
 
 interface Env {
@@ -17,6 +19,17 @@ interface Env {
 }
 
 type ImageInput = { data: string; alt?: string };
+
+/** 七个板块（与前端 lib/blog.ts 的 BLOG_CATEGORIES 一致） */
+const CATEGORY_IDS = new Set([
+  "natural-landscapes",
+  "urban-tech",
+  "local-cuisine",
+  "traditional-culture",
+  "travel-tips",
+  "business-travel",
+  "unique-experiences",
+]);
 
 function json(data: unknown, status = 200, cache = "no-store") {
   return Response.json(data, {
@@ -50,6 +63,7 @@ async function migrate(DB: D1Database) {
       excerpt TEXT,
       content TEXT,
       author TEXT,
+      category TEXT,
       created_at INTEGER,
       updated_at INTEGER,
       published INTEGER DEFAULT 1
@@ -71,6 +85,12 @@ async function migrate(DB: D1Database) {
   await DB.prepare(
     "CREATE INDEX IF NOT EXISTS idx_blog_posts_created ON blog_posts(created_at DESC)"
   ).run();
+  // 老库补列（已存在则报错，忽略即可）
+  try {
+    await DB.prepare("ALTER TABLE blog_posts ADD COLUMN category TEXT").run();
+  } catch {
+    /* 列已存在 */
+  }
 }
 
 function isAdmin(request: Request, env: Env): boolean {
@@ -111,21 +131,74 @@ async function uniqueSlug(DB: D1Database, base: string): Promise<string> {
   return `${base}-${Date.now()}`;
 }
 
+type ListRow = {
+  id: number; slug: string; title: string; excerpt: string; author: string;
+  category: string | null; created_at: number; updated_at: number;
+  published: number; cover: number | null;
+};
+
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   const { request, env } = context;
   try {
     await migrate(env.DB);
     const admin = isAdmin(request, env);
+    const url = new URL(request.url);
+    const q = clean(url.searchParams.get("q"), 80);
+    const category = clean(url.searchParams.get("category"), 40);
+    const where = admin ? "1=1" : "p.published = 1";
+
+    /* ---------- 搜索模式：标题命中在前，正文命中带片段 ---------- */
+    if (q) {
+      const like = `%${q}%`;
+      const { results } = await env.DB.prepare(
+        `SELECT p.id, p.slug, p.title, p.excerpt, p.author, p.category, p.created_at, p.updated_at, p.published,
+                p.content,
+                (SELECT id FROM blog_images WHERE post_id = p.id ORDER BY sort LIMIT 1) AS cover
+         FROM blog_posts p
+         WHERE ${where} AND (p.title LIKE ? OR p.content LIKE ?)
+           ${CATEGORY_IDS.has(category) ? "AND p.category = ?" : ""}
+         ORDER BY p.created_at DESC LIMIT 60`
+      )
+        .bind(...(CATEGORY_IDS.has(category) ? [like, like, category] : [like, like]))
+        .all<ListRow & { content: string }>();
+
+      const ql = q.toLowerCase();
+      const posts = (results ?? [])
+        .map((r) => {
+          const inTitle = r.title.toLowerCase().includes(ql);
+          let snippet = "";
+          if (!inTitle) {
+            const idx = r.content.toLowerCase().indexOf(ql);
+            if (idx >= 0) {
+              const from = Math.max(0, idx - 60);
+              const to = Math.min(r.content.length, idx + q.length + 100);
+              snippet =
+                (from > 0 ? "…" : "") +
+                r.content.slice(from, to).replace(/\s+/g, " ").trim() +
+                (to < r.content.length ? "…" : "");
+            }
+          }
+          const { content: _c, ...rest } = r;
+          return { ...rest, match: inTitle ? "title" : "content", snippet };
+        })
+        .filter((r) => r.match === "title" || r.snippet);
+      // 标题命中优先，组内按时间倒序
+      posts.sort((a, b) =>
+        a.match === b.match ? b.created_at - a.created_at : a.match === "title" ? -1 : 1
+      );
+      return json({ success: true, posts, query: q }, 200, "no-store");
+    }
+
+    /* ---------- 普通列表（可按板块过滤） ---------- */
     const { results } = await env.DB.prepare(
-      `SELECT p.id, p.slug, p.title, p.excerpt, p.author, p.created_at, p.updated_at, p.published,
+      `SELECT p.id, p.slug, p.title, p.excerpt, p.author, p.category, p.created_at, p.updated_at, p.published,
               (SELECT id FROM blog_images WHERE post_id = p.id ORDER BY sort LIMIT 1) AS cover
-       FROM blog_posts p ${admin ? "" : "WHERE p.published = 1"}
-       ORDER BY p.created_at DESC LIMIT 100`
+       FROM blog_posts p
+       WHERE ${where} ${CATEGORY_IDS.has(category) ? "AND p.category = ?" : ""}
+       ORDER BY p.created_at DESC LIMIT 200`
     )
-      .all<{
-        id: number; slug: string; title: string; excerpt: string; author: string;
-        created_at: number; updated_at: number; published: number; cover: number | null;
-      }>();
+      .bind(...(CATEGORY_IDS.has(category) ? [category] : []))
+      .all<ListRow>();
 
     return json(
       { success: true, posts: results ?? [] },
@@ -152,8 +225,12 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   const excerpt = clean(data.excerpt, 500);
   const content = typeof data.content === "string" ? data.content.trim().slice(0, 60 * 1024) : "";
   const author = clean(data.author, 80) || "Longview China";
+  const category = clean(data.category, 40);
   const published = data.published === false || data.published === 0 ? 0 : 1;
   if (!title || !content) return json({ success: false, msg: "Missing title or content" }, 400);
+  if (!CATEGORY_IDS.has(category)) {
+    return json({ success: false, msg: "Category required" }, 400);
+  }
 
   const rawImages = Array.isArray(data.images) ? (data.images as ImageInput[]).slice(0, 15) : [];
   const images: { b64: string; alt: string }[] = [];
@@ -172,10 +249,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     );
 
     const result = await env.DB.prepare(
-      `INSERT INTO blog_posts (slug, title, excerpt, content, author, created_at, updated_at, published)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO blog_posts (slug, title, excerpt, content, author, category, created_at, updated_at, published)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-      .bind(slug, title, excerpt, content, author, now, now, published)
+      .bind(slug, title, excerpt, content, author, category, now, now, published)
       .run();
     const postId = result.meta.last_row_id;
 

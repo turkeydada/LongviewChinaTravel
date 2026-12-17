@@ -6,11 +6,28 @@ export type BlogListItem = {
   title: string;
   excerpt: string;
   author: string;
+  category: string | null;
   created_at: number;
   updated_at: number;
   published: number;
   cover: number | null;
 };
+
+/** 七大板块（与后端 CATEGORY_IDS 一致） */
+export const BLOG_CATEGORIES = [
+  { id: "natural-landscapes", labelKey: "Natural Landscapes" },
+  { id: "urban-tech", labelKey: "Urban Life & Technology" },
+  { id: "local-cuisine", labelKey: "Authentic Local Cuisine" },
+  { id: "traditional-culture", labelKey: "Traditional Culture" },
+  { id: "travel-tips", labelKey: "Practical Travel Tips" },
+  { id: "business-travel", labelKey: "Business Travel" },
+  { id: "unique-experiences", labelKey: "Unique Experiences" },
+] as const;
+
+export function blogCategoryLabel(id: string | null | undefined): string | null {
+  if (!id) return null;
+  return BLOG_CATEGORIES.find((c) => c.id === id)?.labelKey ?? null;
+}
 
 export type BlogImage = { id: number; alt: string; sort: number };
 
@@ -21,6 +38,7 @@ export type BlogPost = {
   excerpt: string;
   content: string;
   author: string;
+  category: string | null;
   created_at: number;
   updated_at: number;
   published: number;
@@ -31,9 +49,29 @@ export function blogImageUrl(id: number): string {
   return `/api/blog-image?id=${id}`;
 }
 
-export async function fetchBlogList(): Promise<BlogListItem[]> {
+export async function fetchBlogList(category?: string): Promise<BlogListItem[]> {
   try {
-    const res = await fetch("/api/blog");
+    const qs = category ? `?category=${encodeURIComponent(category)}` : "";
+    const res = await fetch(`/api/blog${qs}`);
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.success && Array.isArray(data.posts)) return data.posts;
+  } catch {
+    /* 网络错误 → 空列表 */
+  }
+  return [];
+}
+
+/** 搜索结果：标题命中 → 完整条目；正文命中 → 附 snippet、无 excerpt */
+export type BlogSearchResult = BlogListItem & {
+  match: "title" | "content";
+  snippet?: string;
+};
+
+export async function searchBlog(q: string, category?: string): Promise<BlogSearchResult[]> {
+  try {
+    const params = new URLSearchParams({ q });
+    if (category) params.set("category", category);
+    const res = await fetch(`/api/blog?${params.toString()}`);
     const data = await res.json().catch(() => null);
     if (res.ok && data?.success && Array.isArray(data.posts)) return data.posts;
   } catch {

@@ -54,6 +54,14 @@ export default function App() {
         }
       />
       <Route
+        path="/blog/category/:cat"
+        element={
+          <Suspense fallback={null}>
+            <BlogList />
+          </Suspense>
+        }
+      />
+      <Route
         path="/blog/:slug"
         element={
           <Suspense fallback={null}>

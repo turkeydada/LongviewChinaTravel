@@ -9,6 +9,8 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Eye, EyeOff, ImagePlus, Loader2, Pencil, Trash2, X } from "lucide-react";
 import {
+  BLOG_CATEGORIES,
+  blogCategoryLabel,
   blogImageUrl,
   type BlogImage,
   type BlogListItem,
@@ -54,6 +56,7 @@ type EditorState = {
   slug: string;
   excerpt: string;
   author: string;
+  category: string;
   content: string;
   published: boolean;
   /** 已存在云端、保留的图片 */
@@ -68,6 +71,7 @@ const emptyEditor: EditorState = {
   slug: "",
   excerpt: "",
   author: "Longview China",
+  category: "",
   content: "",
   published: true,
   kept: [],
@@ -186,6 +190,7 @@ export default function BlogManager() {
         slug: p.slug,
         excerpt: p.excerpt,
         author: p.author || "Longview China",
+        category: p.category ?? "",
         content: p.content,
         published: p.published === 1,
         kept: p.images,
@@ -221,6 +226,10 @@ export default function BlogManager() {
       setNotice("标题和正文不能为空。");
       return;
     }
+    if (!editor.category) {
+      setNotice("请先为文章选择一个板块，才能发布。");
+      return;
+    }
     setSaving(true);
     setNotice("");
     const isNew = editor.originalSlug === null;
@@ -236,6 +245,7 @@ export default function BlogManager() {
           slug: editor.slug.trim() || undefined,
           excerpt: editor.excerpt.trim(),
           author: editor.author.trim() || "Longview China",
+          category: editor.category,
           content: editor.content,
           published: editor.published,
           keepIds: editor.kept.map((k) => k.id),
@@ -280,7 +290,8 @@ export default function BlogManager() {
           <button
             type="button"
             onClick={save}
-            disabled={saving}
+            disabled={saving || !editor.category}
+            title={!editor.category ? "请先选择板块" : undefined}
             className="rounded-full bg-white px-5 py-1.5 text-xs font-semibold text-black transition hover:bg-white/85 disabled:opacity-50"
           >
             {saving ? "保存中…" : editor.originalSlug ? "保存修改" : "发布文章"}
@@ -298,6 +309,31 @@ export default function BlogManager() {
               onChange={(e) => setEditor({ ...editor, title: e.target.value })}
               placeholder="例如：First Time in China? 10 Things to Know"
             />
+          </div>
+          {/* 板块（必选） */}
+          <div>
+            <label className="mb-1 block text-xs text-neutral-500">
+              板块（必选，文章会出现在博客主页对应的分类里）
+            </label>
+            <div className="flex flex-wrap gap-2">
+              {BLOG_CATEGORIES.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setEditor({ ...editor, category: c.id })}
+                  className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition ${
+                    editor.category === c.id
+                      ? "bg-white text-black"
+                      : "border border-white/15 text-neutral-400 hover:border-white/40 hover:text-white"
+                  }`}
+                >
+                  {c.labelKey}
+                </button>
+              ))}
+            </div>
+            {!editor.category && (
+              <p className="mt-1.5 text-[11px] text-amber-300">还没有选择板块，选择后才能发布。</p>
+            )}
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -457,6 +493,16 @@ export default function BlogManager() {
                       <span>{new Date(p.created_at).toLocaleDateString("zh-CN")}</span>
                       <span>·</span>
                       <span>{p.author || "Longview China"}</span>
+                      <span>·</span>
+                      {blogCategoryLabel(p.category) ? (
+                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-neutral-300">
+                          {blogCategoryLabel(p.category)}
+                        </span>
+                      ) : (
+                        <span className="rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] text-amber-300">
+                          未分类
+                        </span>
+                      )}
                       {p.published === 1 ? (
                         <span className="inline-flex items-center gap-1 text-emerald-400">
                           <Eye size={11} /> 已发布

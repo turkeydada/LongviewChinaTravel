@@ -6,6 +6,7 @@ import { BlogCta, BlogFooter, BlogNavbar } from "@/sections/BlogChrome";
 import { useI18n } from "@/lib/i18n";
 import { trackBlogRead } from "@/lib/telemetry";
 import {
+  blogCategoryLabel,
   blogImageUrl,
   boldSegments,
   fetchBlogPost,
@@ -205,9 +206,19 @@ export default function BlogPostPage() {
         <>
           {/* 封面 + 标题 */}
           <section className="mx-auto max-w-3xl px-6 pt-36 sm:pt-44">
-            <Link to="/blog" className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.25em] text-[#8A857A] transition hover:text-[#1C1B17]">
-              <ArrowLeft size={13} /> {t("Back to blog")}
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link to="/blog" className="inline-flex items-center gap-2 text-xs uppercase tracking-[0.25em] text-[#8A857A] transition hover:text-[#1C1B17]">
+                <ArrowLeft size={13} /> {t("Back to blog")}
+              </Link>
+              {post.category && blogCategoryLabel(post.category) && (
+                <Link
+                  to={`/blog/category/${post.category}`}
+                  className="rounded-full border border-black/10 bg-white/70 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#6B6659] transition hover:border-black/25 hover:text-[#1C1B17]"
+                >
+                  {t(blogCategoryLabel(post.category) as string)}
+                </Link>
+              )}
+            </div>
             <motion.h1
               initial={{ opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}

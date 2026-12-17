@@ -237,6 +237,22 @@ export const translations: Record<string, Triple> = {
     it: "BUSINESS TRAVEL · VIAGGI DI LAVORO",
     es: "VIAJE DE NEGOCIOS · 商务差旅",
   },
+
+  /* ---------- 博客板块 ---------- */
+  "Natural Landscapes": { zh: "自然景观", it: "Paesaggi naturali", es: "Paisajes naturales" },
+  "Urban Life & Technology": { zh: "城市与科技", it: "Vita urbana e tecnologia", es: "Vida urbana y tecnología" },
+  "Authentic Local Cuisine": { zh: "地道美食", it: "Cucina locale autentica", es: "Cocina local auténtica" },
+  "Traditional Culture": { zh: "传统文化", it: "Cultura tradizionale", es: "Cultura tradicional" },
+  "Practical Travel Tips": { zh: "旅行实用贴士", it: "Consigli di viaggio pratici", es: "Consejos prácticos de viaje" },
+  "Unique Experiences": { zh: "独特体验", it: "Esperienze uniche", es: "Experiencias únicas" },
+  "All": { zh: "全部", it: "Tutti", es: "Todos" },
+  "Search stories": { zh: "搜索文章", it: "Cerca storie", es: "Buscar historias" },
+  "No matching stories": { zh: "没有找到相关文章", it: "Nessuna storia trovata", es: "No se encontraron historias" },
+  "results for": { zh: "的搜索结果", it: "risultati per", es: "resultados para" },
+  "Clear search": { zh: "清除搜索", it: "Cancella ricerca", es: "Borrar búsqueda" },
+  "Uncategorized": { zh: "未分类", it: "Senza categoria", es: "Sin categoría" },
+  "Page": { zh: "第", it: "Pagina", es: "Página" },
+  "of": { zh: "页，共", it: "di", es: "de" },
   "Business in China, without the friction.": {
     zh: "在中国经商，从此畅通无阻。",
     it: "Affari in Cina, senza attriti.",

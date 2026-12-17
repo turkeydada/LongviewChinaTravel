@@ -60,8 +60,19 @@ function validWebpB64(b64: string): string | null {
 
 type PostRow = {
   id: number; slug: string; title: string; excerpt: string; content: string; author: string;
-  created_at: number; updated_at: number; published: number;
+  category: string | null; created_at: number; updated_at: number; published: number;
 };
+
+/** 七个板块（与 blog.ts 一致） */
+const CATEGORY_IDS = new Set([
+  "natural-landscapes",
+  "urban-tech",
+  "local-cuisine",
+  "traditional-culture",
+  "travel-tips",
+  "business-travel",
+  "unique-experiences",
+]);
 
 async function getPost(DB: D1Database, slug: string) {
   return DB.prepare("SELECT * FROM blog_posts WHERE slug = ?").bind(slug).first<PostRow>();
@@ -109,8 +120,12 @@ export const onRequestPut: PagesFunction<Env, "slug"> = async (context) => {
   const content = typeof data.content === "string" ? data.content.trim().slice(0, 60 * 1024) : "";
   const author = clean(data.author, 80) || "Longview China";
   const published = data.published === false || data.published === 0 ? 0 : 1;
+  const category = clean(data.category, 40);
   const newSlug = clean(data.slug, 100) || oldSlug;
   if (!title || !content) return json({ success: false, msg: "Missing title or content" }, 400);
+  if (!CATEGORY_IDS.has(category)) {
+    return json({ success: false, msg: "Category required" }, 400);
+  }
 
   const keepIds = Array.isArray(data.keepIds)
     ? (data.keepIds as unknown[]).map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0).slice(0, 15)
@@ -141,9 +156,9 @@ export const onRequestPut: PagesFunction<Env, "slug"> = async (context) => {
 
     const now = Date.now();
     await env.DB.prepare(
-      "UPDATE blog_posts SET slug = ?, title = ?, excerpt = ?, content = ?, author = ?, updated_at = ?, published = ? WHERE id = ?"
+      "UPDATE blog_posts SET slug = ?, title = ?, excerpt = ?, content = ?, author = ?, category = ?, updated_at = ?, published = ? WHERE id = ?"
     )
-      .bind(finalSlug, title, excerpt, content, author, now, published, post.id)
+      .bind(finalSlug, title, excerpt, content, author, category, now, published, post.id)
       .run();
 
     // 图片：删掉没保留的旧图，追加新图
