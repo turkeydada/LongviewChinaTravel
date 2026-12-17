@@ -13,6 +13,16 @@
     <meta name="google-site-verification" content="kTXDudWlX2ftgYeRg8gnfMOxHpJUtEekd0fK3wyqNxM" />
     <!-- 本地开发时的基础防护；部署后由 _headers / vercel.json 提供完整安全响应头 -->
     <meta name="referrer" content="strict-origin-when-cross-origin" />
+    <!-- 多语言 SEO：规范链接 + 各语言版本（页面加载后由 JS 按当前路由/语言同步） -->
+    <link rel="canonical" href="https://longviewchinatravel.com/" />
+    <link rel="alternate" hreflang="en" href="https://longviewchinatravel.com/" />
+    <link rel="alternate" hreflang="zh-CN" href="https://longviewchinatravel.com/?lang=zh" />
+    <link rel="alternate" hreflang="it" href="https://longviewchinatravel.com/?lang=it" />
+    <link rel="alternate" hreflang="es" href="https://longviewchinatravel.com/?lang=es" />
+    <link rel="alternate" hreflang="fr" href="https://longviewchinatravel.com/?lang=fr" />
+    <link rel="alternate" hreflang="de" href="https://longviewchinatravel.com/?lang=de" />
+    <link rel="alternate" hreflang="pt" href="https://longviewchinatravel.com/?lang=pt" />
+    <link rel="alternate" hreflang="x-default" href="https://longviewchinatravel.com/" />
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48" />
     <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png" />
     <link rel="apple-touch-icon" href="/media/apple-touch-icon.png" />
@@ -42,7 +52,15 @@
           "https://www.instagram.com/longviewchinatravel/"
         ],
         "areaServed": "CN",
-        "availableLanguage": ["English", "Chinese", "Italian", "Spanish"]
+        "availableLanguage": [
+          "English",
+          "Chinese",
+          "Italian",
+          "Spanish",
+          "French",
+          "German",
+          "Portuguese"
+        ]
       }
     </script>
     <title>Longview China Travel — Tailor-made trips to China</title>

@@ -933,4 +933,12 @@ export const translations: Record<string, Sext> = {
   "Refund Policy": { zh: "退款政策", it: "Politica di rimborso", es: "Política de reembolso", fr: "Politique de remboursement", de: "Rückerstattungsrichtlinie", pt: "Política de reembolso" },
   "About Us": { zh: "关于我们", it: "Chi siamo", es: "Sobre nosotros", fr: "À propos", de: "Über uns", pt: "Sobre nós" },
   "FAQ": { zh: "常见问题", it: "Domande frequenti", es: "Preguntas frecuentes", fr: "FAQ", de: "FAQ", pt: "FAQ" },
+  "Longview China Travel — Tailor-made trips to China": {
+    zh: "Longview China Travel — 定制中国之旅",
+    it: "Longview China Travel — Viaggi su misura in Cina",
+    es: "Longview China Travel — Viajes a medida a China",
+    fr: "Longview China Travel — Voyages sur mesure en Chine",
+    de: "Longview China Travel — Maßgeschneiderte Chinareisen",
+    pt: "Longview China Travel — Viagens sob medida para a China",
+  },
 };
