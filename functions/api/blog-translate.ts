@@ -44,7 +44,11 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       .first<{ id: number; title: string; excerpt: string; content: string }>();
     if (!post) return json({ success: false, msg: "Not found" }, 404);
 
-    const results = await translatePost(env.DB, post.id, post.title, post.excerpt, post.content, env.AI);
+    // 手动触发默认只补缺失的语言（省配额、防超时）；force=true 强制全量重翻
+    const results = await translatePost(
+      env.DB, post.id, post.title, post.excerpt, post.content, env.AI,
+      data.force !== true
+    );
     const failed = results.filter((r) => !r.ok).map((r) => r.lang);
     return json({ success: true, results, failed });
   } catch {

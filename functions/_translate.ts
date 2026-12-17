@@ -125,6 +125,8 @@ export interface TranslateResult {
  * 翻译一篇文章到全部目标语言并逐语言落库。
  * 优先使用 Cloudflare Workers AI（需在 Pages 绑定 AI）；未绑定时回退谷歌免费接口。
  * 单语言失败不影响其他语言；全部失败也不抛错（调用方通常是 waitUntil 后台任务）。
+ * skipExisting=true 时跳过已有译文的语言（用于超时后的补翻，避免重复消耗配额）。
+ * 六种语言并行翻译，把总耗时压到最慢的一种语言，规避 30 秒执行上限。
  */
 export async function translatePost(
   DB: D1Database,
@@ -132,21 +134,34 @@ export async function translatePost(
   title: string,
   excerpt: string,
   content: string,
-  ai?: Ai
+  ai?: Ai,
+  skipExisting = false
 ): Promise<TranslateResult[]> {
   await migrateTranslations(DB);
   const src = detectSource(content);
-  const results: TranslateResult[] = [];
+
+  // 已有译文的语言（补翻模式下跳过）
+  let existing = new Set<string>();
+  if (skipExisting) {
+    try {
+      const { results: rows } = await DB.prepare(
+        "SELECT lang FROM blog_post_translations WHERE post_id = ?"
+      )
+        .bind(postId)
+        .all<{ lang: string }>();
+      existing = new Set((rows ?? []).map((r) => r.lang));
+    } catch {
+      /* 忽略 */
+    }
+  }
 
   // 统一的翻译入口：有 AI 绑定走 AI，否则走谷歌
   const tr = (text: string, tl: string): Promise<string> =>
     ai ? aiTranslate(ai, text, src, tl) : gtx(text, src, tl);
 
-  for (const tl of TARGET_LANGS) {
-    if (tl === src) {
-      results.push({ lang: tl, ok: true }); // 源语言无需翻译
-      continue;
-    }
+  const doLang = async (tl: string): Promise<TranslateResult> => {
+    if (tl === src) return { lang: tl, ok: true }; // 源语言无需翻译
+    if (existing.has(tl)) return { lang: tl, ok: true }; // 已有译文，跳过
     try {
       const [tTitle, tExcerpt, tContent] = await Promise.all([
         tr(title, tl),
@@ -165,10 +180,11 @@ export async function translatePost(
       )
         .bind(postId, tl, tTitle, tExcerpt, tContent, Date.now())
         .run();
-      results.push({ lang: tl, ok: true });
+      return { lang: tl, ok: true };
     } catch (e) {
-      results.push({ lang: tl, ok: false, err: (e as Error).message });
+      return { lang: tl, ok: false, err: (e as Error).message };
     }
-  }
-  return results;
+  };
+
+  return Promise.all(TARGET_LANGS.map(doLang));
 }
