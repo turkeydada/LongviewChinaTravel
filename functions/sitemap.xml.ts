@@ -91,7 +91,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     for (const p of results ?? []) {
       if (!/^[a-z0-9-]+$/.test(p.slug)) continue;
       const lastmod = new Date(p.updated_at || Date.now()).toISOString().slice(0, 10);
-      pages.push(url(`/blog/${p.slug}`, lastmod, "monthly", "0.6", false));
+      pages.push(url(`/blog/${p.slug}`, lastmod, "monthly", "0.6", true));
     }
   } catch {
     /* 数据库不可用时只输出静态页 */

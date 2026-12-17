@@ -15,6 +15,8 @@ interface Env {
 
 type ImageInput = { data: string; alt?: string };
 
+import { translatePost, migrateTranslations } from "../../_translate";
+
 function json(data: unknown, status = 200, cache = "no-store") {
   return Response.json(data, {
     status,
@@ -93,8 +95,27 @@ export const onRequestGet: PagesFunction<Env, "slug"> = async (context) => {
       .bind(post.id)
       .all<{ id: number; alt: string; sort: number }>();
 
+    let out: PostRow = post;
+    // ?lang=xx → 返回对应译文（无译文回退原文）
+    const lang = clean(new URL(request.url).searchParams.get("lang"), 10);
+    if (lang) {
+      try {
+        await migrateTranslations(env.DB);
+        const tr = await env.DB.prepare(
+          "SELECT title, excerpt, content FROM blog_post_translations WHERE post_id = ? AND lang = ?"
+        )
+          .bind(post.id, lang === "zh" ? "zh-CN" : lang)
+          .first<{ title: string; excerpt: string; content: string }>();
+        if (tr?.title && tr?.content) {
+          out = { ...post, title: tr.title, excerpt: tr.excerpt || post.excerpt, content: tr.content };
+        }
+      } catch {
+        /* 回退原文 */
+      }
+    }
+
     return json(
-      { success: true, post: { ...post, images: images ?? [] } },
+      { success: true, post: { ...out, images: images ?? [] } },
       200,
       "public, max-age=30"
     );
@@ -187,6 +208,9 @@ export const onRequestPut: PagesFunction<Env, "slug"> = async (context) => {
         .run();
     }
 
+    // 后台异步重新翻译为其余语言（不阻塞保存；失败不影响文章）
+    context.waitUntil(translatePost(env.DB, post.id, title, excerpt, content));
+
     return json({ success: true, slug: finalSlug });
   } catch {
     return json({ success: false, msg: "Database error" }, 500);
@@ -201,6 +225,11 @@ export const onRequestDelete: PagesFunction<Env, "slug"> = async (context) => {
     const post = await getPost(env.DB, String(params.slug ?? ""));
     if (!post) return json({ success: false, msg: "Not found" }, 404);
     await env.DB.prepare("DELETE FROM blog_images WHERE post_id = ?").bind(post.id).run();
+    try {
+      await env.DB.prepare("DELETE FROM blog_post_translations WHERE post_id = ?").bind(post.id).run();
+    } catch {
+      /* 表可能尚未创建 */
+    }
     await env.DB.prepare("DELETE FROM blog_posts WHERE id = ?").bind(post.id).run();
     return json({ success: true });
   } catch {

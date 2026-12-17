@@ -110,6 +110,35 @@ export default function BlogManager() {
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
+  const [translating, setTranslating] = useState<string | null>(null);
+
+  /** 手动重新翻译某篇文章（自动翻译失败时的补救） */
+  const retranslate = async (slug: string) => {
+    setTranslating(slug);
+    setNotice("");
+    try {
+      const res = await fetch("/api/blog-translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Admin-Token": getToken() },
+        body: JSON.stringify({ slug }),
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.success) {
+        const failed: string[] = data.failed ?? [];
+        setNotice(
+          failed.length
+            ? `翻译完成，但这些语言失败：${failed.join("、")}——可稍后再点一次重试。`
+            : "翻译完成！已生成中/意/西/法/德/葡全部语言版本。"
+        );
+      } else {
+        setNotice(`翻译失败（${data?.msg ?? res.status}）。`);
+      }
+    } catch {
+      setNotice("网络错误，翻译失败。");
+    } finally {
+      setTranslating(null);
+    }
+  };
 
   const load = async () => {
     setError("");
@@ -531,6 +560,21 @@ export default function BlogManager() {
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => retranslate(p.slug)}
+                      disabled={translating === p.slug}
+                      title="重新生成所有语言版本（发布后会自动翻译，一般无需手动点）"
+                      className={`${btnCls} disabled:opacity-50`}
+                    >
+                      {translating === p.slug ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Loader2 size={12} className="animate-spin" /> 翻译中
+                        </span>
+                      ) : (
+                        "翻译"
+                      )}
+                    </button>
                     <button type="button" onClick={() => toggleStats(p.slug)} className={btnCls}>
                       {expanded === p.slug ? "收起" : "数据"}
                     </button>

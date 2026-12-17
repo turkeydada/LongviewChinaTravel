@@ -49,10 +49,13 @@ export function blogImageUrl(id: number): string {
   return `/api/blog-image?id=${id}`;
 }
 
-export async function fetchBlogList(category?: string): Promise<BlogListItem[]> {
+export async function fetchBlogList(category?: string, lang?: string): Promise<BlogListItem[]> {
   try {
-    const qs = category ? `?category=${encodeURIComponent(category)}` : "";
-    const res = await fetch(`/api/blog${qs}`);
+    const params = new URLSearchParams();
+    if (category) params.set("category", category);
+    if (lang && lang !== "en") params.set("lang", lang);
+    const qs = params.toString();
+    const res = await fetch(`/api/blog${qs ? `?${qs}` : ""}`);
     const data = await res.json().catch(() => null);
     if (res.ok && data?.success && Array.isArray(data.posts)) return data.posts;
   } catch {
@@ -80,9 +83,10 @@ export async function searchBlog(q: string, category?: string): Promise<BlogSear
   return [];
 }
 
-export async function fetchBlogPost(slug: string): Promise<BlogPost | null> {
+export async function fetchBlogPost(slug: string, lang?: string): Promise<BlogPost | null> {
   try {
-    const res = await fetch(`/api/blog/${encodeURIComponent(slug)}`);
+    const qs = lang && lang !== "en" ? `?lang=${encodeURIComponent(lang)}` : "";
+    const res = await fetch(`/api/blog/${encodeURIComponent(slug)}${qs}`);
     const data = await res.json().catch(() => null);
     if (res.ok && data?.success && data.post) return data.post;
   } catch {

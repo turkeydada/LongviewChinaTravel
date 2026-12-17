@@ -240,7 +240,7 @@ function Pager({
 
 /** 博客列表（浅色主题）：板块筛选 + 关键词搜索 + 分页，底部引导去规划行程 */
 export default function BlogList() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { cat } = useParams<{ cat: string }>();
   const activeCat = cat ?? null;
   const catValid = !cat || BLOG_CATEGORIES.some((c) => c.id === cat);
@@ -265,8 +265,8 @@ export default function BlogList() {
     setQuery("");
     setDraft("");
     setResults(null);
-    fetchBlogList(activeCat ?? undefined).then(setPosts);
-  }, [activeCat, catValid]);
+    fetchBlogList(activeCat ?? undefined, lang).then(setPosts);
+  }, [activeCat, catValid, lang]);
 
   useEffect(() => {
     if (!query) {

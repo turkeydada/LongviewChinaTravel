@@ -108,7 +108,8 @@ export default function BlogPostPage() {
   useEffect(() => {
     setPost(null);
     setNotFound(false);
-    fetchBlogPost(slug).then((p) => {
+    // 按当前界面语言拉取译文（无译文时后端自动回退原文）
+    fetchBlogPost(slug, lang).then((p) => {
       if (p) {
         setPost(p);
         document.title = `${p.title} · Longview China Travel`;
@@ -119,7 +120,7 @@ export default function BlogPostPage() {
     return () => {
       document.title = "Longview China Travel";
     };
-  }, [slug]);
+  }, [slug, lang]);
 
   // JSON-LD：让 Google 把文章识别为 Article（富媒体摘要）。
   // 单独挂在 post 上，组件卸载或切文章时移除，避免残留重复 schema。

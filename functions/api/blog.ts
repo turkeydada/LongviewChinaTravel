@@ -20,6 +20,8 @@ interface Env {
 
 type ImageInput = { data: string; alt?: string };
 
+import { translatePost, migrateTranslations } from "../_translate";
+
 /** 七个板块（与前端 lib/blog.ts 的 BLOG_CATEGORIES 一致） */
 const CATEGORY_IDS = new Set([
   "natural-landscapes",
@@ -189,7 +191,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       return json({ success: true, posts, query: q }, 200, "no-store");
     }
 
-    /* ---------- 普通列表（可按板块过滤） ---------- */
+    /* ---------- 普通列表（可按板块过滤；?lang= 返回对应译文标题/摘要） ---------- */
     const { results } = await env.DB.prepare(
       `SELECT p.id, p.slug, p.title, p.excerpt, p.author, p.category, p.created_at, p.updated_at, p.published,
               (SELECT id FROM blog_images WHERE post_id = p.id ORDER BY sort LIMIT 1) AS cover
@@ -200,8 +202,30 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       .bind(...(CATEGORY_IDS.has(category) ? [category] : []))
       .all<ListRow>();
 
+    let posts = results ?? [];
+    const lang = clean(url.searchParams.get("lang"), 10);
+    if (lang && posts.length) {
+      try {
+        await migrateTranslations(env.DB);
+        const { results: trs } = await env.DB.prepare(
+          "SELECT post_id, title, excerpt FROM blog_post_translations WHERE lang = ?"
+        )
+          .bind(lang === "zh" ? "zh-CN" : lang)
+          .all<{ post_id: number; title: string; excerpt: string }>();
+        const map = new Map((trs ?? []).map((r) => [r.post_id, r]));
+        posts = posts.map((p) => {
+          const tr = map.get(p.id);
+          return tr
+            ? { ...p, title: tr.title || p.title, excerpt: tr.excerpt || p.excerpt }
+            : p;
+        });
+      } catch {
+        /* 无译文时回退原文 */
+      }
+    }
+
     return json(
-      { success: true, posts: results ?? [] },
+      { success: true, posts },
       200,
       admin ? "no-store" : "public, max-age=30"
     );
@@ -264,6 +288,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
         .bind(postId, images[i].b64, images[i].alt, i, now)
         .run();
     }
+
+    // 后台异步自动翻译为其余语言（不阻塞发布；失败不影响文章）
+    context.waitUntil(translatePost(env.DB, postId, title, excerpt, content));
 
     return json({ success: true, slug });
   } catch {
