@@ -11,6 +11,7 @@
 interface Env {
   DB: D1Database;
   ADMIN_TOKEN: string;
+  AI?: Ai;
 }
 
 type ImageInput = { data: string; alt?: string };
@@ -209,7 +210,7 @@ export const onRequestPut: PagesFunction<Env, "slug"> = async (context) => {
     }
 
     // 后台异步重新翻译为其余语言（不阻塞保存；失败不影响文章）
-    context.waitUntil(translatePost(env.DB, post.id, title, excerpt, content));
+    context.waitUntil(translatePost(env.DB, post.id, title, excerpt, content, env.AI));
 
     return json({ success: true, slug: finalSlug });
   } catch {

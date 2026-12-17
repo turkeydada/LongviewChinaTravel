@@ -10,6 +10,7 @@
 interface Env {
   DB: D1Database;
   ADMIN_TOKEN: string;
+  AI?: Ai;
 }
 
 import { translatePost } from "../_translate";
@@ -43,7 +44,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       .first<{ id: number; title: string; excerpt: string; content: string }>();
     if (!post) return json({ success: false, msg: "Not found" }, 404);
 
-    const results = await translatePost(env.DB, post.id, post.title, post.excerpt, post.content);
+    const results = await translatePost(env.DB, post.id, post.title, post.excerpt, post.content, env.AI);
     const failed = results.filter((r) => !r.ok).map((r) => r.lang);
     return json({ success: true, results, failed });
   } catch {

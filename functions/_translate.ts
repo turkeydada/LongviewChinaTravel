@@ -13,6 +13,17 @@
 
 export const TARGET_LANGS = ["zh-CN", "it", "es", "fr", "de", "pt"] as const;
 
+/** Workers AI m2m100 模型的语言名 */
+const M2M100_LANG: Record<string, string> = {
+  en: "english",
+  "zh-CN": "chinese",
+  it: "italian",
+  es: "spanish",
+  fr: "french",
+  de: "german",
+  pt: "portuguese",
+};
+
 export async function migrateTranslations(DB: D1Database) {
   await DB.prepare(
     `CREATE TABLE IF NOT EXISTS blog_post_translations (
@@ -33,9 +44,8 @@ export function detectSource(content: string): "zh-CN" | "en" {
   return cjk > Math.max(20, content.length * 0.05) ? "zh-CN" : "en";
 }
 
-/** 把长文本按段落边界切成 ≤3400 字符的块（接口单次上限约 5000） */
-function chunk(text: string): string[] {
-  const MAX = 3400;
+/** 把长文本按段落边界切块（谷歌接口上限约 5000，m2m100 模型上下文较短需更小块） */
+function chunk(text: string, MAX = 3400): string[] {
   if (text.length <= MAX) return [text];
   const out: string[] = [];
   let rest = text;
@@ -74,12 +84,33 @@ async function gtxChunk(text: string, sl: string, tl: string): Promise<string> {
   return segs.map((s) => s?.[0] ?? "").join("");
 }
 
-/** 长文本翻译：分块顺序翻译后拼接 */
+/** 长文本翻译（谷歌）：分块顺序翻译后拼接 */
 export async function gtx(text: string, sl: string, tl: string): Promise<string> {
   const parts = chunk(text);
   const out: string[] = [];
   for (const p of parts) {
     out.push(await gtxChunk(p, sl, tl));
+  }
+  return out.join("");
+}
+
+/** 单块翻译（Cloudflare Workers AI m2m100 多语言互译模型） */
+async function aiChunk(ai: Ai, text: string, sl: string, tl: string): Promise<string> {
+  const res = (await ai.run("@cf/meta/m2m100-1.2b", {
+    text,
+    source_lang: M2M100_LANG[sl] ?? "english",
+    target_lang: M2M100_LANG[tl],
+  })) as { translated_text?: string };
+  if (!res?.translated_text) throw new Error("empty ai translation");
+  return res.translated_text;
+}
+
+/** 长文本翻译（Workers AI）：小块切分顺序翻译后拼接 */
+async function aiTranslate(ai: Ai, text: string, sl: string, tl: string): Promise<string> {
+  const parts = chunk(text, 800);
+  const out: string[] = [];
+  for (const p of parts) {
+    out.push(await aiChunk(ai, p, sl, tl));
   }
   return out.join("");
 }
@@ -92,6 +123,7 @@ export interface TranslateResult {
 
 /**
  * 翻译一篇文章到全部目标语言并逐语言落库。
+ * 优先使用 Cloudflare Workers AI（需在 Pages 绑定 AI）；未绑定时回退谷歌免费接口。
  * 单语言失败不影响其他语言；全部失败也不抛错（调用方通常是 waitUntil 后台任务）。
  */
 export async function translatePost(
@@ -99,11 +131,16 @@ export async function translatePost(
   postId: number,
   title: string,
   excerpt: string,
-  content: string
+  content: string,
+  ai?: Ai
 ): Promise<TranslateResult[]> {
   await migrateTranslations(DB);
   const src = detectSource(content);
   const results: TranslateResult[] = [];
+
+  // 统一的翻译入口：有 AI 绑定走 AI，否则走谷歌
+  const tr = (text: string, tl: string): Promise<string> =>
+    ai ? aiTranslate(ai, text, src, tl) : gtx(text, src, tl);
 
   for (const tl of TARGET_LANGS) {
     if (tl === src) {
@@ -112,9 +149,9 @@ export async function translatePost(
     }
     try {
       const [tTitle, tExcerpt, tContent] = await Promise.all([
-        gtx(title, src, tl),
-        excerpt ? gtx(excerpt, src, tl) : Promise.resolve(""),
-        gtx(content, src, tl),
+        tr(title, tl),
+        excerpt ? tr(excerpt, tl) : Promise.resolve(""),
+        tr(content, tl),
       ]);
       if (!tTitle || !tContent) throw new Error("empty translation");
       await DB.prepare(
