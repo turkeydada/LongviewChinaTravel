@@ -20,7 +20,11 @@ const I18nContext = createContext<I18nValue>({
 function initialLang(): Lang {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === "en" || saved === "zh" || saved === "it" || saved === "es") return saved;
+    if (
+      saved === "en" || saved === "zh" || saved === "it" || saved === "es" ||
+      saved === "fr" || saved === "de" || saved === "pt"
+    )
+      return saved;
   } catch {
     /* ignore */
   }

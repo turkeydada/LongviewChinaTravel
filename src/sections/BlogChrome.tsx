@@ -8,33 +8,68 @@
  */
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Facebook, Instagram, Menu, Music2, Phone, X } from "lucide-react";
+import { ArrowRight, ChevronDown, Facebook, Globe, Instagram, Menu, Music2, Phone, X } from "lucide-react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { footer, site } from "@/config/site";
 import { useI18n } from "@/lib/i18n";
 import { LANGS } from "@/lib/locales";
 
-/** 浅色版语言切换 */
+/** 浅色版语言切换：当前语言胶囊 + 下拉菜单 */
 function LangSwitcherLight({ onChange }: { onChange?: () => void }) {
   const { lang, setLang } = useI18n();
+  const [open, setOpen] = useState(false);
+  const current = LANGS.find((l) => l.id === lang) ?? LANGS[0];
+
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [open]);
+
   return (
-    <div className="flex items-center gap-1 rounded-full border border-black/10 px-1.5 py-1">
-      {LANGS.map((l) => (
-        <button
-          key={l.id}
-          type="button"
-          title={l.label}
-          onClick={() => {
-            setLang(l.id);
-            onChange?.();
-          }}
-          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wider transition ${
-            lang === l.id ? "bg-[#1C1B17] text-white" : "text-[#8A857A] hover:text-[#1C1B17]"
-          }`}
-        >
-          {l.short}
-        </button>
-      ))}
+    <div className="relative" onClick={(e) => e.stopPropagation()}>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        title={current.label}
+        className="flex items-center gap-1.5 rounded-full border border-black/10 px-3 py-1.5 text-[11px] font-semibold tracking-wider text-[#3A382F] transition hover:border-black/30"
+      >
+        <Globe size={13} strokeWidth={1.8} />
+        {current.short}
+        <ChevronDown size={11} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            initial={{ opacity: 0, y: -6, scale: 0.97 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.97 }}
+            transition={{ duration: 0.15 }}
+            className="absolute right-0 top-full z-50 mt-2 w-40 overflow-hidden rounded-2xl border border-black/10 bg-white/95 p-1.5 shadow-xl backdrop-blur"
+          >
+            {LANGS.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => {
+                  setLang(l.id);
+                  setOpen(false);
+                  onChange?.();
+                }}
+                className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-xs transition ${
+                  lang === l.id
+                    ? "bg-[#1C1B17] text-white font-semibold"
+                    : "text-[#3A382F] hover:bg-black/5"
+                }`}
+              >
+                <span>{l.label}</span>
+                <span className="text-[10px] opacity-60">{l.short}</span>
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

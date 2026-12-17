@@ -100,7 +100,14 @@ export function readingMinutes(content: string): number {
 
 export function formatBlogDate(ts: number, lang: string): string {
   const d = new Date(ts);
-  const locale = { zh: "zh-CN", it: "it-IT", es: "es-ES" }[lang] ?? "en-US";
+  const locale = {
+    zh: "zh-CN",
+    it: "it-IT",
+    es: "es-ES",
+    fr: "fr-FR",
+    de: "de-DE",
+    pt: "pt-PT",
+  }[lang] ?? "en-US";
   return d.toLocaleDateString(locale, { year: "numeric", month: "long", day: "numeric" });
 }
 
