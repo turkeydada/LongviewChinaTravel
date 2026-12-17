@@ -135,7 +135,8 @@ export async function translatePost(
   excerpt: string,
   content: string,
   ai?: Ai,
-  skipExisting = false
+  skipExisting = false,
+  onlyLang?: string
 ): Promise<TranslateResult[]> {
   await migrateTranslations(DB);
   const src = detectSource(content);
@@ -186,5 +187,11 @@ export async function translatePost(
     }
   };
 
-  return Promise.all(TARGET_LANGS.map(doLang));
+  // 逐语言顺序执行：Workers 单次调用最多 50 个子请求，并行会在长文时超限
+  const langs = onlyLang ? TARGET_LANGS.filter((l) => l === onlyLang) : TARGET_LANGS;
+  const results: TranslateResult[] = [];
+  for (const tl of langs) {
+    results.push(await doLang(tl));
+  }
+  return results;
 }
