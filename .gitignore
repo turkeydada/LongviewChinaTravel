@@ -27,3 +27,6 @@ dist-ssr
 # Cloudflare 本地开发（含测试密码，不上传）
 .dev.vars
 .wrangler/
+
+dist_v/
+dist_v2/
