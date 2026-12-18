@@ -382,34 +382,32 @@ export default function BlogList() {
         </motion.form>
       </section>
 
-      {/* 板块胶囊栏 */}
+      {/* 板块胶囊栏（自动换行，窄屏也不遮挡） */}
       <section className="mx-auto max-w-6xl px-6 pb-10">
-        <div className="-mx-6 overflow-x-auto px-6 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <div className="flex w-max items-center gap-2">
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Link
+            to="/blog"
+            className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition ${
+              !activeCat
+                ? "bg-[#1C1B17] text-white"
+                : "border border-black/10 bg-white/60 text-[#6B6659] hover:border-black/25 hover:text-[#1C1B17]"
+            }`}
+          >
+            {t("All")}
+          </Link>
+          {BLOG_CATEGORIES.map((c) => (
             <Link
-              to="/blog"
+              key={c.id}
+              to={`/blog/category/${c.id}`}
               className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition ${
-                !activeCat
+                activeCat === c.id
                   ? "bg-[#1C1B17] text-white"
                   : "border border-black/10 bg-white/60 text-[#6B6659] hover:border-black/25 hover:text-[#1C1B17]"
               }`}
             >
-              {t("All")}
+              {t(c.labelKey)}
             </Link>
-            {BLOG_CATEGORIES.map((c) => (
-              <Link
-                key={c.id}
-                to={`/blog/category/${c.id}`}
-                className={`whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold uppercase tracking-[0.12em] transition ${
-                  activeCat === c.id
-                    ? "bg-[#1C1B17] text-white"
-                    : "border border-black/10 bg-white/60 text-[#6B6659] hover:border-black/25 hover:text-[#1C1B17]"
-                }`}
-              >
-                {t(c.labelKey)}
-              </Link>
-            ))}
-          </div>
+          ))}
         </div>
       </section>
 

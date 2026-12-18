@@ -115,6 +115,48 @@ async function aiTranslate(ai: Ai, text: string, sl: string, tl: string): Promis
   return out.join("");
 }
 
+/** 插图标记：单独一行 [图片2] / [image:2]，翻译时必须原样保留 */
+const IMG_MARK_BLOCK = /^\[(?:图|图片|image|img)\s*:?\s*\d{1,2}\s*\]$/i;
+
+/**
+ * 正文排版保真翻译：按空行逐段翻译，再用空行拼回。
+ * 段落、## 小标题、- 列表、[图片N] 插图标记全部保留原位。
+ * （旧版按字符数硬切会把段落间的空行吃掉，译文塌成一整段。）
+ */
+async function translateFormatted(
+  tr1: (text: string) => Promise<string>,
+  text: string
+): Promise<string> {
+  const blocks = text.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const b of blocks) {
+    if (IMG_MARK_BLOCK.test(b)) {
+      out.push(b); // 插图标记不翻译
+      continue;
+    }
+    if (b.length <= 900) {
+      out.push(await tr1(b));
+      continue;
+    }
+    // 超长段按行分组翻译，换行拼回（保住列表等行结构）
+    const parts: string[] = [];
+    let buf = "";
+    for (const line of b.split("\n")) {
+      if (buf && (buf + "\n" + line).length > 900) {
+        parts.push(buf);
+        buf = line;
+      } else {
+        buf = buf ? buf + "\n" + line : line;
+      }
+    }
+    if (buf) parts.push(buf);
+    const segs: string[] = [];
+    for (const p of parts) segs.push(await tr1(p));
+    out.push(segs.join("\n"));
+  }
+  return out.join("\n\n");
+}
+
 export interface TranslateResult {
   lang: string;
   ok: boolean;
@@ -167,7 +209,7 @@ export async function translatePost(
       const [tTitle, tExcerpt, tContent] = await Promise.all([
         tr(title, tl),
         excerpt ? tr(excerpt, tl) : Promise.resolve(""),
-        tr(content, tl),
+        translateFormatted((t) => tr(t, tl), content),
       ]);
       if (!tTitle || !tContent) throw new Error("empty translation");
       await DB.prepare(
