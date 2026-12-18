@@ -112,7 +112,7 @@ export default function BlogManager() {
   const [notice, setNotice] = useState("");
   const [translating, setTranslating] = useState<string | null>(null);
 
-  /** 手动重新翻译某篇文章：逐语言调用（每次一种语言，长文也不会超限） */
+  /** 手动翻译某篇文章：逐语言 + 分页循环直到完成（断点续翻，不重复消耗配额） */
   const retranslate = async (slug: string) => {
     setTranslating(slug);
     setNotice("");
@@ -120,24 +120,30 @@ export default function BlogManager() {
     const failed: string[] = [];
     try {
       for (const lang of LANG_LIST) {
-        setNotice(`翻译中… ${lang}`);
-        const res = await fetch("/api/blog-translate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-Admin-Token": getToken() },
-          body: JSON.stringify({ slug, lang }),
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.success || (data.failed ?? []).length) {
-          failed.push(lang);
+        let offset = 0;
+        for (let page = 0; page < 12; page++) {
+          setNotice(`翻译中… ${lang}（第 ${page + 1} 批）`);
+          const res = await fetch("/api/blog-translate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Admin-Token": getToken() },
+            body: JSON.stringify({ slug, lang, offset }),
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data?.success) {
+            failed.push(lang);
+            break;
+          }
+          if (data.done) break;
+          offset = data.nextOffset ?? offset;
         }
       }
       setNotice(
         failed.length
-          ? `这些语言翻译失败：${failed.join("、")}——稍后再点一次「翻译」即可补全。`
-          : "翻译完成！已生成中/意/西/法/德/葡全部语言版本。"
+          ? `这些语言翻译失败：${failed.join("、")}——稍后再点一次「翻译」可从断点继续。`
+          : "翻译完成！已生成中/意/西/法/德/葡全部语言版本，排版与原文一致。"
       );
     } catch {
-      setNotice("网络错误，翻译中断。稍后再点一次可继续补全。");
+      setNotice("网络错误，翻译中断。稍后再点一次可从断点继续。");
     } finally {
       setTranslating(null);
     }

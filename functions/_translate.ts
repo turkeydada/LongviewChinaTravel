@@ -3,12 +3,14 @@
 /**
  * _translate.ts — 博客自动翻译共享模块（下划线开头，不参与路由）
  * ---------------------------------------------------------------
- * 原理：调用谷歌翻译的免费公开接口（client=gtx，无需密钥、无需额外配置），
- * 把文章标题 / 摘要 / 正文翻译为其余语言，逐语言存入 blog_post_translations。
- * 任何一步失败都只跳过该语言，绝不影响文章本身的发布。
+ * 结构保真翻译：
+ * - 正文先解析成「结构单元」：段落 / ## 小标题 / - 列表行 / [图片N] 插图标记；
+ * - 每个单元的纯文本单独翻译，结构符号（##、-、插图标记）不参与翻译、原样保留；
+ * - 翻译结果按单元逐条落库（units_json），超时/失败后可从断点继续，不重复消耗配额；
+ * - 全部单元译完后按原结构拼装回正文。
  *
- * 源语言检测：正文中汉字占比高 → 源为中文，否则视为英文。
- * 目标语言：zh-CN / it / es / fr / de / pt（跳过源语言本身）。
+ * 配额说明：Workers 单次调用上限 50 个子请求，因此接口按 offset 分页翻译
+ *（每页最多 38 个单元 + 标题 + 摘要），长文由后台「翻译」按钮自动循环翻完。
  */
 
 export const TARGET_LANGS = ["zh-CN", "it", "es", "fr", "de", "pt"] as const;
@@ -32,10 +34,16 @@ export async function migrateTranslations(DB: D1Database) {
       title TEXT,
       excerpt TEXT,
       content TEXT,
+      units_json TEXT,
       updated_at INTEGER,
       PRIMARY KEY (post_id, lang)
     )`
   ).run();
+  try {
+    await DB.prepare("ALTER TABLE blog_post_translations ADD COLUMN units_json TEXT").run();
+  } catch {
+    /* 列已存在 */
+  }
 }
 
 /** 检测源语言：汉字占比高即中文原文 */
@@ -44,58 +52,80 @@ export function detectSource(content: string): "zh-CN" | "en" {
   return cjk > Math.max(20, content.length * 0.05) ? "zh-CN" : "en";
 }
 
-/** 把长文本按段落边界切块（谷歌接口上限约 5000，m2m100 模型上下文较短需更小块） */
-function chunk(text: string, MAX = 3400): string[] {
-  if (text.length <= MAX) return [text];
-  const out: string[] = [];
-  let rest = text;
-  while (rest.length > MAX) {
-    let cut = rest.lastIndexOf("\n", MAX);
-    if (cut < MAX * 0.5) cut = rest.lastIndexOf("。", MAX);
-    if (cut < MAX * 0.5) cut = rest.lastIndexOf(". ", MAX);
-    if (cut < MAX * 0.5) cut = MAX;
-    out.push(rest.slice(0, cut + 1));
-    rest = rest.slice(cut + 1);
+/** 插图标记：单独一行 [图片2] / [image:2] */
+const IMG_MARK_BLOCK = /^\[(?:图|图片|image|img)\s*:?\s*\d{1,2}\s*\]$/i;
+
+/** 结构单元：mark 为结构符号（不参与翻译），text 为待译纯文本 */
+type Unit = { mark: "" | "## " | "- " | "IMG"; text: string };
+
+function parseUnits(content: string): Unit[] {
+  const units: Unit[] = [];
+  for (const raw of content.split(/\n{2,}/)) {
+    const b = raw.trim();
+    if (!b) continue;
+    if (IMG_MARK_BLOCK.test(b)) {
+      units.push({ mark: "IMG", text: b });
+      continue;
+    }
+    const lines = b.split("\n").map((l) => l.trim()).filter(Boolean);
+    if (lines.every((l) => l.startsWith("- "))) {
+      for (const l of lines) units.push({ mark: "- ", text: l.slice(2) });
+    } else if (lines[0].startsWith("## ")) {
+      units.push({ mark: "## ", text: lines.join(" ").slice(3) });
+    } else {
+      units.push({ mark: "", text: lines.join(" ") });
+    }
   }
-  if (rest.trim()) out.push(rest);
-  return out;
+  return units;
 }
 
-/** 单块翻译（谷歌免费接口）；失败抛错（带响应摘要便于排障），由调用方决定跳过 */
-async function gtxChunk(text: string, sl: string, tl: string): Promise<string> {
-  const url =
-    "https://translate.googleapis.com/translate_a/single?client=gtx&dt=t" +
-    `&sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&q=${encodeURIComponent(text)}`;
-  let res: Response;
-  try {
-    res = await fetch(url, {
-      headers: { "User-Agent": "Mozilla/5.0 (compatible; LongviewBot/1.0)" },
-    });
-  } catch (e) {
-    throw new Error(`fetch: ${(e as Error).message}`);
+/** 按结构把译文单元拼回正文：连续列表行合成一个列表块，段落间空行 */
+function assemble(units: Unit[]): string {
+  const blocks: string[] = [];
+  let listBuf: string[] = [];
+  const flush = () => {
+    if (listBuf.length) {
+      blocks.push(listBuf.join("\n"));
+      listBuf = [];
+    }
+  };
+  for (const u of units) {
+    if (u.mark === "- ") {
+      listBuf.push("- " + u.text);
+      continue;
+    }
+    flush();
+    blocks.push(u.mark === "IMG" ? u.text : u.mark + u.text);
   }
-  if (!res.ok) {
-    const body = (await res.text().catch(() => "")).slice(0, 80);
-    throw new Error(`http ${res.status}: ${body}`);
-  }
-  const data = (await res.json()) as unknown[];
-  const segs = data?.[0] as [string, string][] | undefined;
-  if (!Array.isArray(segs)) throw new Error("bad translate payload");
-  return segs.map((s) => s?.[0] ?? "").join("");
+  flush();
+  return blocks.join("\n\n");
 }
 
-/** 长文本翻译（谷歌）：分块顺序翻译后拼接 */
-export async function gtx(text: string, sl: string, tl: string): Promise<string> {
-  const parts = chunk(text);
-  const out: string[] = [];
-  for (const p of parts) {
-    out.push(await gtxChunk(p, sl, tl));
-  }
-  return out.join("");
+/** 简单内容指纹：源文变动时作废旧的单元进度 */
+function hash(s: string): string {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) >>> 0;
+  return h.toString(36);
 }
 
-/** 单块翻译（Cloudflare Workers AI m2m100 多语言互译模型） */
+/** 单块翻译（Cloudflare Workers AI m2m100）；超长块按行分组递归 */
 async function aiChunk(ai: Ai, text: string, sl: string, tl: string): Promise<string> {
+  if (text.length > 900) {
+    const parts: string[] = [];
+    let buf = "";
+    for (const word of text.split(/(?<=[。！？.!?])\s*|(?<=\n)/)) {
+      if (buf && (buf + word).length > 850) {
+        parts.push(buf);
+        buf = word;
+      } else {
+        buf += word;
+      }
+    }
+    if (buf) parts.push(buf);
+    const out: string[] = [];
+    for (const p of parts) out.push(await aiChunk(ai, p, sl, tl));
+    return out.join(" ");
+  }
   const res = (await ai.run("@cf/meta/m2m100-1.2b", {
     text,
     source_lang: M2M100_LANG[sl] ?? "english",
@@ -105,71 +135,122 @@ async function aiChunk(ai: Ai, text: string, sl: string, tl: string): Promise<st
   return res.translated_text;
 }
 
-/** 长文本翻译（Workers AI）：小块切分顺序翻译后拼接 */
-async function aiTranslate(ai: Ai, text: string, sl: string, tl: string): Promise<string> {
-  const parts = chunk(text, 800);
-  const out: string[] = [];
-  for (const p of parts) {
-    out.push(await aiChunk(ai, p, sl, tl));
-  }
-  return out.join("");
+type UnitState = {
+  hash: string;
+  title: string;
+  excerpt: string;
+  texts: (string | null)[];
+};
+
+export interface TranslatePageResult {
+  done: boolean;
+  nextOffset: number;
+  totalUnits: number;
+  ok: boolean;
+  err?: string;
 }
 
-/** 插图标记：单独一行 [图片2] / [image:2]，翻译时必须原样保留 */
-const IMG_MARK_BLOCK = /^\[(?:图|图片|image|img)\s*:?\s*\d{1,2}\s*\]$/i;
+const PAGE_UNITS = 38;
 
 /**
- * 正文排版保真翻译：按空行逐段翻译，再用空行拼回。
- * 段落、## 小标题、- 列表、[图片N] 插图标记全部保留原位。
- * （旧版按字符数硬切会把段落间的空行吃掉，译文塌成一整段。）
+ * 分页翻译一种语言：每页最多 38 个正文单元（+ 首页附带标题/摘要）。
+ * 进度逐条落库（units_json），可随时中断续翻；全部完成后拼装 content。
  */
-async function translateFormatted(
-  tr1: (text: string) => Promise<string>,
-  text: string
-): Promise<string> {
-  const blocks = text.split(/\n{2,}/).map((b) => b.trim()).filter(Boolean);
-  const out: string[] = [];
-  for (const b of blocks) {
-    if (IMG_MARK_BLOCK.test(b)) {
-      out.push(b); // 插图标记不翻译
-      continue;
+export async function translatePostLang(
+  DB: D1Database,
+  postId: number,
+  title: string,
+  excerpt: string,
+  content: string,
+  lang: string,
+  ai?: Ai,
+  offset = 0
+): Promise<TranslatePageResult> {
+  await migrateTranslations(DB);
+  if (!ai) return { done: false, nextOffset: offset, totalUnits: 0, ok: false, err: "AI binding missing" };
+
+  const src = detectSource(content);
+  const units = parseUnits(content);
+  const totalUnits = units.length;
+  if (lang === src) return { done: true, nextOffset: totalUnits, totalUnits, ok: true };
+
+  // 读取/初始化该语言的进度状态
+  let state: UnitState = { hash: hash(content), title: "", excerpt: "", texts: Array(totalUnits).fill(null) };
+  try {
+    const row = await DB.prepare(
+      "SELECT units_json FROM blog_post_translations WHERE post_id = ? AND lang = ?"
+    )
+      .bind(postId, lang)
+      .first<{ units_json: string | null }>();
+    if (row?.units_json) {
+      const saved = JSON.parse(row.units_json) as UnitState;
+      // 源文或结构变了就从头翻
+      if (saved.hash === state.hash && saved.texts.length === totalUnits) state = saved;
     }
-    if (b.length <= 900) {
-      out.push(await tr1(b));
-      continue;
-    }
-    // 超长段按行分组翻译，换行拼回（保住列表等行结构）
-    const parts: string[] = [];
-    let buf = "";
-    for (const line of b.split("\n")) {
-      if (buf && (buf + "\n" + line).length > 900) {
-        parts.push(buf);
-        buf = line;
-      } else {
-        buf = buf ? buf + "\n" + line : line;
-      }
-    }
-    if (buf) parts.push(buf);
-    const segs: string[] = [];
-    for (const p of parts) segs.push(await tr1(p));
-    out.push(segs.join("\n"));
+  } catch {
+    /* 状态损坏则从头翻 */
   }
-  return out.join("\n\n");
+
+  try {
+    // 首页顺带翻标题和摘要
+    if (offset === 0) {
+      if (!state.title) state.title = await aiChunk(ai, title, src, lang);
+      if (excerpt && !state.excerpt) state.excerpt = await aiChunk(ai, excerpt, src, lang);
+    }
+    const end = Math.min(offset + PAGE_UNITS, totalUnits);
+    for (let i = offset; i < end; i++) {
+      const u = units[i];
+      if (state.texts[i] !== null) continue; // 断点续翻
+      state.texts[i] = u.mark === "IMG" ? u.text : await aiChunk(ai, u.text, src, lang);
+    }
+
+    const done = state.texts.every((t) => t !== null);
+    const finalContent = done
+      ? assemble(units.map((u, i) => ({ mark: u.mark, text: state.texts[i] as string })))
+      : "";
+
+    await DB.prepare(
+      `INSERT INTO blog_post_translations (post_id, lang, title, excerpt, content, units_json, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(post_id, lang) DO UPDATE SET
+         title = excluded.title,
+         excerpt = excluded.excerpt,
+         content = CASE WHEN excluded.content != '' THEN excluded.content ELSE blog_post_translations.content END,
+         units_json = excluded.units_json,
+         updated_at = excluded.updated_at`
+    )
+      .bind(postId, lang, state.title, state.excerpt, finalContent, JSON.stringify(state), Date.now())
+      .run();
+
+    return { done, nextOffset: end, totalUnits, ok: true };
+  } catch (e) {
+    // 出错也尽力落库已完成的单元（state 在内存里，能存多少存多少）
+    try {
+      await DB.prepare(
+        `INSERT INTO blog_post_translations (post_id, lang, title, excerpt, units_json, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(post_id, lang) DO UPDATE SET
+           title = CASE WHEN excluded.title != '' THEN excluded.title ELSE blog_post_translations.title END,
+           excerpt = CASE WHEN excluded.excerpt != '' THEN excluded.excerpt ELSE blog_post_translations.excerpt END,
+           units_json = excluded.units_json,
+           updated_at = excluded.updated_at`
+      )
+        .bind(postId, lang, state.title, state.excerpt, JSON.stringify(state), Date.now())
+        .run();
+    } catch {
+      /* 忽略 */
+    }
+    return { done: false, nextOffset: offset, totalUnits, ok: false, err: (e as Error).message };
+  }
 }
 
+/** 旧接口兼容：发布/更新时的自动翻译——逐语言翻第一页，长文剩余部分由后台按钮续翻 */
 export interface TranslateResult {
   lang: string;
   ok: boolean;
   err?: string;
 }
 
-/**
- * 翻译一篇文章到全部目标语言并逐语言落库。
- * 优先使用 Cloudflare Workers AI（需在 Pages 绑定 AI）；未绑定时回退谷歌免费接口。
- * 单语言失败不影响其他语言；全部失败也不抛错（调用方通常是 waitUntil 后台任务）。
- * skipExisting=true 时跳过已有译文的语言（用于超时后的补翻，避免重复消耗配额）。
- * 六种语言并行翻译，把总耗时压到最慢的一种语言，规避 30 秒执行上限。
- */
 export async function translatePost(
   DB: D1Database,
   postId: number,
@@ -177,63 +258,17 @@ export async function translatePost(
   excerpt: string,
   content: string,
   ai?: Ai,
-  skipExisting = false,
-  onlyLang?: string
+  _skipExisting = false,
+  _onlyLang?: string
 ): Promise<TranslateResult[]> {
-  await migrateTranslations(DB);
-  const src = detectSource(content);
-
-  // 已有译文的语言（补翻模式下跳过）
-  let existing = new Set<string>();
-  if (skipExisting) {
-    try {
-      const { results: rows } = await DB.prepare(
-        "SELECT lang FROM blog_post_translations WHERE post_id = ?"
-      )
-        .bind(postId)
-        .all<{ lang: string }>();
-      existing = new Set((rows ?? []).map((r) => r.lang));
-    } catch {
-      /* 忽略 */
-    }
-  }
-
-  // 统一的翻译入口：有 AI 绑定走 AI，否则走谷歌
-  const tr = (text: string, tl: string): Promise<string> =>
-    ai ? aiTranslate(ai, text, src, tl) : gtx(text, src, tl);
-
-  const doLang = async (tl: string): Promise<TranslateResult> => {
-    if (tl === src) return { lang: tl, ok: true }; // 源语言无需翻译
-    if (existing.has(tl)) return { lang: tl, ok: true }; // 已有译文，跳过
-    try {
-      const [tTitle, tExcerpt, tContent] = await Promise.all([
-        tr(title, tl),
-        excerpt ? tr(excerpt, tl) : Promise.resolve(""),
-        translateFormatted((t) => tr(t, tl), content),
-      ]);
-      if (!tTitle || !tContent) throw new Error("empty translation");
-      await DB.prepare(
-        `INSERT INTO blog_post_translations (post_id, lang, title, excerpt, content, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT(post_id, lang) DO UPDATE SET
-           title = excluded.title,
-           excerpt = excluded.excerpt,
-           content = excluded.content,
-           updated_at = excluded.updated_at`
-      )
-        .bind(postId, tl, tTitle, tExcerpt, tContent, Date.now())
-        .run();
-      return { lang: tl, ok: true };
-    } catch (e) {
-      return { lang: tl, ok: false, err: (e as Error).message };
-    }
-  };
-
-  // 逐语言顺序执行：Workers 单次调用最多 50 个子请求，并行会在长文时超限
-  const langs = onlyLang ? TARGET_LANGS.filter((l) => l === onlyLang) : TARGET_LANGS;
   const results: TranslateResult[] = [];
-  for (const tl of langs) {
-    results.push(await doLang(tl));
+  for (const tl of TARGET_LANGS) {
+    try {
+      const r = await translatePostLang(DB, postId, title, excerpt, content, tl, ai, 0);
+      results.push({ lang: tl, ok: r.ok, err: r.err });
+    } catch (e) {
+      results.push({ lang: tl, ok: false, err: (e as Error).message });
+    }
   }
   return results;
 }
